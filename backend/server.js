@@ -31,15 +31,24 @@ app.use((err, _req, res, _next) => {
 
 const PORT = process.env.PORT || 5000;
 async function start() {
-  if (!process.env.MONGO_URI) throw new Error("MONGO_URI is missing in .env");
+  if (!process.env.DATABASE_URL && !process.env.MONGO_URI) throw new Error("Set DATABASE_URL (PostgreSQL) or MONGO_URI (MongoDB).");
   if (!process.env.JWT_SECRET || process.env.JWT_SECRET.includes("replace_this")) {
     throw new Error("Set a strong JWT_SECRET in backend/.env before starting.");
   }
-  await mongoose.connect(process.env.MONGO_URI);
-  console.log("MongoDB connected");
+  if (process.env.DATABASE_URL) {
+    await require("./src/db/postgres").migrate();
+    console.log("PostgreSQL connected and migrations applied");
+  } else {
+    await mongoose.connect(process.env.MONGO_URI);
+    console.log("MongoDB connected");
+  }
   app.listen(PORT, () => console.log(`Peterson API running on http://localhost:${PORT}`));
 }
-start().catch((error) => {
-  console.error("Startup failed:", error.message);
-  process.exit(1);
-});
+if (require.main === module) {
+  start().catch((error) => {
+    console.error("Startup failed:", error.message);
+    process.exit(1);
+  });
+}
+
+module.exports = app;

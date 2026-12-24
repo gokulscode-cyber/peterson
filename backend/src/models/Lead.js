@@ -11,4 +11,4 @@ const leadSchema = new mongoose.Schema({
   status: { type: String, enum: ["pending", "converted"], default: "pending", index: true }
 }, { timestamps: true });
 
-module.exports = mongoose.model("Lead", leadSchema);
+module.exports = require("../db/model")(mongoose.model("Lead", leadSchema));

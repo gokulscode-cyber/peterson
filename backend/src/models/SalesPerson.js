@@ -7,4 +7,4 @@ const salesPersonSchema = new mongoose.Schema({
   passwordHash: { type: String, required: true }
 }, { timestamps: true });
 
-module.exports = mongoose.model("SalesPerson", salesPersonSchema);
+module.exports = require("../db/model")(mongoose.model("SalesPerson", salesPersonSchema));

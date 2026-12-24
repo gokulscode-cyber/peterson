@@ -25,4 +25,4 @@ const measurementSheetSchema = new mongoose.Schema({
   notes: { type: String, trim: true, maxlength: 1000, default: "" }
 }, { timestamps: true });
 
-module.exports = mongoose.model("MeasurementSheet", measurementSheetSchema);
+module.exports = require("../db/model")(mongoose.model("MeasurementSheet", measurementSheetSchema));

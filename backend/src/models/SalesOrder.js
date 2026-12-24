@@ -24,4 +24,4 @@ const salesOrderSchema = new mongoose.Schema({
   paymentStatus: { type: String, enum: ["unpaid", "token-paid", "part-paid", "paid"], required: true }
 }, { timestamps: true });
 
-module.exports = mongoose.model("SalesOrder", salesOrderSchema);
+module.exports = require("../db/model")(mongoose.model("SalesOrder", salesOrderSchema));

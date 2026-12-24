@@ -14,4 +14,4 @@ const customerSchema = new mongoose.Schema({
   remarks: { type: String, trim: true, maxlength: 1000, default: "" }
 }, { timestamps: true });
 
-module.exports = mongoose.model("Customer", customerSchema);
+module.exports = require("../db/model")(mongoose.model("Customer", customerSchema));

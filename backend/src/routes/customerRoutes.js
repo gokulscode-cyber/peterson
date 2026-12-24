@@ -38,7 +38,9 @@ router.post("/address-suggestions", require("express-rate-limit")({
   const postal = [...directorySearch(input), ...postalAddresses(input)];
   try {
     const escaped = input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const items = await Customer.aggregate([
+    const items = process.env.DATABASE_URL
+      ? await Customer.addressSuggestions(req.salesPerson._id, input)
+      : await Customer.aggregate([
       { $match: { salesPerson: req.salesPerson._id, deletedAt: null, address: { $regex: escaped, $options: "i" } } },
       { $group: { _id: "$address" } }, { $sort: { _id: 1 } }, { $limit: 5 },
       { $project: { _id: 0, address: "$_id", title: "$_id" } }

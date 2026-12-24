@@ -4,7 +4,10 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "dev": "nodemon server.js"
+    "dev": "nodemon server.js",
+    "db:migrate": "node scripts/migrate-postgres.js",
+    "db:import-mongo": "node scripts/import-mongodb.js",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -15,9 +18,11 @@
     "helmet": "^8.0.0",
     "india-pincode-lookup": "^1.0.3",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.9.5"
+    "mongoose": "^8.9.5",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
+    "embedded-postgres": "17.12.0-beta.19",
     "nodemon": "^3.1.9"
   }
 }

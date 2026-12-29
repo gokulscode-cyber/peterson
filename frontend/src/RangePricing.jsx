@@ -27,8 +27,8 @@ function RangeForm({ original, close, busy, setBusy, supportsAreaRanges, setRang
       setNotice("");
     }};
   }
-  function number(name, label, placeholder, required = true) {
-    return <label key={name}>{label}<input type="number" min="0.01" step="0.01" required={required} placeholder={placeholder} {...field(name)}/></label>;
+  function number(name, label, placeholder) {
+    return <label key={name}>{label}<input type="number" min="0.01" step="0.01" required placeholder={placeholder} {...field(name)}/></label>;
   }
   async function save(event) {
     event.preventDefault();
@@ -71,7 +71,6 @@ function RangeForm({ original, close, busy, setBusy, supportsAreaRanges, setRang
             <b>{areaLabel(draft[side + "Width"], draft[side + "Height"])}</b>
           </output>
         </div>)}
-        {number("feetCategory", "Feet category (optional)", "e.g. 3", false)}
         {number("price", "Total price (₹)", "Enter amount")}
         <output>Total price<strong>{price > 0 ? money.format(price) : "—"}</strong></output>
         {!editing && <div className="range-actions">
@@ -142,7 +141,7 @@ export default function RangePricing({ ranges, setRanges, hasPrices, supportsAre
         setNotice("Imported " + count + (count === 1 ? " range" : " ranges") + " for all users.");
       }}/>
     </div>
-    <p>Enter width and height in inches. A window gets this price when its width and its height are both within the range. The feet category, such as 3 Feet, is shown with the price. If ranges overlap, the smaller feet category is used. The ft² is shown for information only. Sales staff enter quantity when measuring.</p>
+    <p>Enter width and height in inches. A window gets this price when its width and its height are both within the range. If ranges overlap, the smaller range is used. The ft² is shown for information only. Sales staff enter quantity when measuring.</p>
     {!supportsAreaRanges && <p className="alert error" role="alert">Restart the backend and refresh this page to save ranges.</p>}
     {ranges && !ranges.length && !hasPrices && <p><strong>Saving the first price switches new measurements to custom pricing.</strong> Only priced combinations can be used.</p>}
     <RangeForm {...formProps}/>

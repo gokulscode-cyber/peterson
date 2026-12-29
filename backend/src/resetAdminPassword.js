@@ -1,7 +1,7 @@
 require("dotenv").config();
 const { createInterface } = require("node:readline/promises");
 const { Writable } = require("node:stream");
-const mongoose = require("mongoose");
+const { connect, disconnect } = require("./db/connect");
 const SalesPerson = require("./models/SalesPerson");
 
 async function reset() {
@@ -26,18 +26,16 @@ async function reset() {
   } finally {
     input.close();
   }
-  await mongoose.connect(process.env.MONGO_URI);
+  await connect();
   const filter = { userId, role: "admin", protectedAdmin: true, deletedAt: null, active: { $ne: false } };
   const admin = await SalesPerson.findOne(filter);
   if (!admin) throw new Error("No active Super Admin found for that user ID.");
-  admin.$where = filter;
-  admin.password = password;
-  admin.$inc("sessionVersion", 1);
-  await admin.save();
+  const updated = await SalesPerson.changePassword(filter, password);
+  if (!updated) throw new Error("Account changed. Try again.");
   console.log("Password reset. Sign in again with your new password.");
 }
 
 reset().catch(error => {
   console.error(error.message);
   process.exitCode = 1;
-}).finally(() => mongoose.disconnect());
+}).finally(disconnect);

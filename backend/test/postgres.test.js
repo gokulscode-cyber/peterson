@@ -184,6 +184,90 @@ test("pending lead conversion, backfill and soft archives retain linked records"
   assert.ok(await SalesOrder.findById(order._id));
 });
 
+test("roles, plain-text passwords, sessions and reuse of a deleted email", async () => {
+  const id = owner.salesPerson.id;
+  await SalesPerson.updateOne({ _id: id }, { $set: { role: "admin", protectedAdmin: true } });
+  const make = userId => request("POST", "/users", {
+    fullName: "Staff", userId, phone: "1234567890", password: "staff-pass", role: "sales"
+  });
+  const created = await make("staff@example.com");
+  assert.equal(created.status, 201);
+  const staff = created.body.user._id;
+  assert.equal(created.body.user.passwordPlain, undefined);
+  const list = await request("GET", "/users?profiles=1");
+  assert.ok(list.body.users.every(user => user.passwordPlain === undefined));
+  const profile = await request("GET", `/users/${staff}/profile`);
+  assert.equal(profile.body.password, "staff-pass");
+  const signIn = password => request("POST", "/auth/login", { userId: "staff@example.com", password }, null);
+  const session = (await signIn("staff-pass")).body.token;
+  assert.equal((await request("GET", "/users", null, session)).status, 403);
+
+  const access = { active: true, permissions: { customers: true, leads: false, orders: true, measurements: true } };
+  assert.equal((await request("PATCH", `/users/${staff}/access`, access)).status, 200);
+  assert.equal((await request("GET", "/leads", null, session)).status, 403);
+  assert.equal((await request("GET", "/orders", null, session)).status, 200);
+
+  const changed = await request("PATCH", `/users/${staff}/profile`, {
+    fullName: "Staff", userId: "staff@example.com", phone: "1234567890", role: "sales", password: "new-pass"
+  });
+  assert.equal(changed.status, 200);
+  assert.equal((await request("GET", "/auth/me", null, session)).status, 401);
+  assert.equal((await signIn("staff-pass")).status, 401);
+  assert.equal((await signIn("new-pass")).status, 200);
+  assert.equal((await request("PATCH", `/users/${staff}/role`, { role: "admin" })).status, 200);
+  assert.equal((await request("PATCH", `/users/${id}/role`, { role: "sales" })).status, 403);
+
+  const mine = await request("POST", "/auth/password", { currentPassword: "demo-password", newPassword: "owner-pass" });
+  assert.equal(mine.status, 200);
+  owner.token = mine.body.token;
+  assert.equal((await request("POST", "/auth/logout")).status, 204);
+
+  assert.equal((await make("staff@example.com")).status, 409);
+  assert.equal((await request("DELETE", `/users/${staff}`)).status, 204);
+  assert.equal((await make("staff@example.com")).status, 201);
+  // Restore the password the later tests sign in with.
+  await SalesPerson.changePassword({ _id: id }, "demo-password");
+  owner.token = (await request("POST", "/auth/login", { userId: "demo-owner", password: "demo-password" }, null)).body.token;
+});
+
+test("old bcrypt accounts are converted at sign-in", async () => {
+  const hash = await require("bcryptjs").hash("demo-password", 4);
+  const id = outsider.salesPerson.id;
+  await db.getPool().query('UPDATE sales_people SET "passwordHash" = $1, "passwordPlain" = NULL WHERE "_id" = $2', [hash, id]);
+  const login = await request("POST", "/auth/login", { userId: "other-owner", password: "demo-password" }, null);
+  assert.equal(login.status, 200);
+  const stored = await SalesPerson.findById(id).select("+passwordPlain +passwordHash");
+  assert.equal(stored.passwordPlain, "demo-password");
+  assert.equal(stored.passwordHash, null);
+});
+
+test("pricing, ranges and measurement photos", async () => {
+  const { meshes, doors, boxes } = await import("../../shared/pricing.mjs");
+  const product = { meshType: meshes[0], doorType: doors[0], boxType: boxes[0] };
+  const range = { ...product, code: "A1", dimensionUnit: "in", minWidth: 1, minHeight: 1, maxWidth: 100, maxHeight: 100, price: 250 };
+  const added = await request("POST", "/pricing/ranges", range);
+  assert.equal(added.status, 200, JSON.stringify(added.body));
+  assert.equal((await request("POST", "/pricing/ranges", range)).status, 409);
+  assert.equal((await request("PUT", "/pricing/ranges/A1", { ...range, price: 300 })).status, 200);
+  const prices = await request("GET", "/pricing");
+  assert.equal(prices.body.ranges[0].price, 300);
+  assert.equal((await request("DELETE", "/pricing/ranges/A1")).status, 200);
+  const MeshPrice = require("../src/models/MeshPrice");
+  await MeshPrice.updateOne({ _id: "k" }, { $set: { price: 10 } });
+  await MeshPrice.updateOne({ _id: "k" }, { $set: { price: 12 } });
+  assert.deepEqual(await MeshPrice.find().lean(), [{ _id: "k", price: 12 }]);
+
+  const image = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0xff, ...Array(40).fill(0), 0xff, 0xd9]).toString("base64");
+  const made = await MeasurementSheet.create({ salesPerson: owner.salesPerson.id, customer: customer._id,
+    windows: [{ widthInches: 12, heightInches: 12 }], totalAreaSqM: 0.1, image, hasImage: true });
+  assert.equal(made.image, undefined);
+  const loaded = await MeasurementSheet.findById(made._id);
+  loaded.notes = "kept";
+  await loaded.save();
+  const photo = await request("GET", `/measurements/${made._id}/image`);
+  assert.equal(photo.body.image, image);
+});
+
 test("MongoDB import preserves all records and refuses a nonempty destination", async () => {
   const { importData } = require("../scripts/import-mongodb");
   const entries = [
@@ -191,14 +275,16 @@ test("MongoDB import preserves all records and refuses a nonempty destination", 
     ["Lead", Lead], ["SalesOrder", SalesOrder]
   ];
   const snapshot = {};
-  for (const [name, Model] of entries) snapshot[name] = await Model.find().lean();
-  await assert.rejects(importData(name => snapshot[name]), /empty PostgreSQL destination/);
-  await db.getPool().query("TRUNCATE sales_orders, leads, measurement_sheets, customers, sales_people");
-  const counts = await importData(name => snapshot[name]);
+  const extra = { SalesPerson: "+passwordPlain +passwordHash", MeasurementSheet: "+image" };
+  const read = (name, Model) => Model.find().select(extra[name] || "").lean();
+  for (const [name, Model] of entries) snapshot[name] = await read(name, Model);
+  await assert.rejects(importData(name => snapshot[name] || []), /empty PostgreSQL destination/);
+  await db.getPool().query("TRUNCATE sales_orders, leads, measurement_sheets, customers, sales_people, mesh_prices, range_catalogs");
+  const counts = await importData(name => snapshot[name] || []);
   assert.equal(counts.sales_people, snapshot.SalesPerson.length);
   assert.equal(counts.sales_orders, snapshot.SalesOrder.length);
   for (const [name, Model] of entries) {
-    const restored = await Model.find().lean();
+    const restored = await read(name, Model);
     assert.deepEqual(restored.sort((a, b) => a._id.localeCompare(b._id)), snapshot[name].sort((a, b) => a._id.localeCompare(b._id)));
   }
   const login = await request("POST", "/auth/login", { userId: "demo-owner", password: "demo-password" }, null);
@@ -208,7 +294,7 @@ test("MongoDB import preserves all records and refuses a nonempty destination", 
 
 test("an invalid imported reference rolls back all imported data", async () => {
   const { importData } = require("../scripts/import-mongodb");
-  const person = (await SalesPerson.findById(owner.salesPerson.id)).toObject();
+  const person = (await SalesPerson.findById(owner.salesPerson.id).select("+passwordPlain")).toObject();
   const customer = (await Customer.findOne()).toObject();
   await db.getPool().query("TRUNCATE sales_orders, leads, measurement_sheets, customers, sales_people");
   const source = {

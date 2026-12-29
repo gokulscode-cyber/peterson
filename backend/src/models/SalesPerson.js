@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const modules = ["customers", "leads", "orders", "measurements"];
 const salesPersonSchema = new mongoose.Schema({
   deletedAt: { type: Date, default: null },
+  previousUserId: { type: String },
   lastLoginAt: { type: Date, default: null },
   lastLogoutAt: { type: Date, default: null },
   active: { type: Boolean, default: true },
@@ -24,4 +25,14 @@ const salesPersonSchema = new mongoose.Schema({
 salesPersonSchema.plugin(require("./passwordStorage"));
 
 salesPersonSchema.statics.modules = modules;
+// A deleted account keeps its records, but gives up its email ID when someone else needs it.
+salesPersonSchema.statics.releaseDeletedUserId = async function (userId) {
+  const holder = await this.findOne({ userId });
+  if (holder?.deletedAt) {
+    await this.updateOne(
+      { _id: holder._id, userId },
+      { $set: { userId: `deleted-${holder._id}`, previousUserId: userId } }
+    );
+  }
+};
 module.exports = require("../db/model")(mongoose.model("SalesPerson", salesPersonSchema));

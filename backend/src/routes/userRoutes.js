@@ -19,7 +19,7 @@ router.get("/", async (req, res, next) => {
     const users = await SalesPerson.find({ deletedAt: null }).select(profiles ? fields + " phone" : fields).sort({ fullName: 1, userId: 1 });
     if (profiles) {
       for (const user of users) {
-        if (user.protectedAdmin && !user._id.equals(req.salesPerson._id)) user.phone = undefined;
+        if (user.protectedAdmin && String(user._id) !== String(req.salesPerson._id)) user.phone = undefined;
       }
     }
     res.json({ users });
@@ -28,7 +28,7 @@ router.get("/", async (req, res, next) => {
 
 router.delete("/:id", async (req, res, next) => {
   const { id } = req.params;
-  if (!req.salesPerson.protectedAdmin || req.salesPerson._id.equals(id)) {
+  if (!req.salesPerson.protectedAdmin || String(req.salesPerson._id) === id) {
     return res.status(403).json({ message: "You cannot delete this account." });
   }
   if (!/^[a-f0-9]{24}$/i.test(id)) return res.status(400).json({ message: "Invalid user ID." });
@@ -46,7 +46,7 @@ router.use("/:id/profile", (req, res, next) => {
   if (!req.salesPerson.protectedAdmin) return res.status(403).json({ message: "Super Admin required." });
   const { id } = req.params;
   if (!/^[a-f0-9]{24}$/i.test(id)) return res.status(400).json({ message: "Invalid user ID." });
-  req.editingSelf = req.salesPerson._id.equals(id);
+  req.editingSelf = String(req.salesPerson._id) === id;
   req.profileFilter = { _id: id, deletedAt: null, protectedAdmin: req.editingSelf ? true : { $ne: true } };
   next();
 });
@@ -67,6 +67,7 @@ router.patch("/:id/profile", async (req, res, next) => {
       return res.status(403).json({ message: "Super Admin access is protected." });
     }
     const profile = createAccount.readProfile(req.body, req.editingSelf ? "admin" : req.body?.role, req.editingSelf);
+    await SalesPerson.releaseDeletedUserId(profile.userId);
     let update = { $set: profile };
     const hasPassword = req.body &&
       Object.prototype.hasOwnProperty.call(req.body, "password") &&
@@ -182,7 +183,7 @@ router.patch("/:id/role", async (req, res, next) => {
     if (!/^[a-f\d]{24}$/i.test(id) || !["admin", "sales"].includes(role)) {
       return res.status(400).json({ message: "Invalid user or role." });
     }
-    if (req.salesPerson._id.equals(id)) {
+    if (String(req.salesPerson._id) === id) {
       return res.status(403).json({ message: "You cannot change your own role." });
     }
     const user = await SalesPerson.findOneAndUpdate(

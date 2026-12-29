@@ -42,7 +42,7 @@ async function changeRange(req, res, next, bulk = false) {
   if (!owner(req.salesPerson)) return res.status(403).json({ message: "Super Admin required." });
   try {
     const { priceKey, rangesOverlap, rangePrice, areaLimits } = await pricing;
-    const catalog = await RangeCatalog.findById("global") || new RangeCatalog({ _id: "global" });
+    const catalog = await RangeCatalog.load();
     const original = req.params.code;
     const index = catalog.ranges.findIndex(row => row.code === original);
     if (original && index < 0) return res.status(404).json({ message: "Range no longer exists. Refresh the page." });

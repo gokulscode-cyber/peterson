@@ -1,11 +1,11 @@
 require("dotenv").config();
-const mongoose = require("mongoose");
+const { connect, disconnect } = require("./db/connect");
 const SalesPerson = require("./models/SalesPerson");
 
 async function setup() {
   const userId = process.argv[2]?.trim().toLowerCase();
   if (!userId) throw new Error("Usage: npm run setup-admin -- USER_ID");
-  await mongoose.connect(process.env.MONGO_URI);
+  await connect();
   const target = await SalesPerson.findOne({ userId, deletedAt: null });
   if (!target) throw new Error("User ID not found. Create the account first.");
   if (!target.active) throw new Error("The account is inactive. Activate it before promoting it.");
@@ -27,4 +27,4 @@ async function setup() {
 setup().catch(error => {
   console.error(error.message);
   process.exitCode = 1;
-}).finally(() => mongoose.disconnect());
+}).finally(disconnect);

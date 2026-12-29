@@ -1,6 +1,7 @@
 // A deliberately small repository interface for the operations used by this app.
 // Mongoose supplies casting/defaults/validation only in PostgreSQL mode; it never connects.
 const { getPool } = require("./postgres");
+const schemaColumns = require("./columns");
 const registry = new Map();
 const tables = { SalesPerson: "sales_people", Customer: "customers", MeasurementSheet: "measurement_sheets", Lead: "leads", SalesOrder: "sales_orders" };
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -17,13 +18,12 @@ function databaseError(error) {
 
 function model(MongoModel) {
   if (!process.env.DATABASE_URL) return MongoModel;
+  const { schema } = MongoModel;
   const name = MongoModel.modelName;
   const table = tables[name];
-  const columns = Object.keys(MongoModel.schema.paths).filter(key => key !== "__v");
-  const jsonColumns = new Set(columns.filter(key => {
-    const field = MongoModel.schema.path(key);
-    return field.instance === "Array" || field.$isSingleNested;
-  }));
+  const columns = schemaColumns.columns(schema);
+  const jsonColumns = new Set(columns.filter(key => schemaColumns.isJson(schema, key)));
+  const hidden = new Set(schemaColumns.hidden(schema));
   const column = key => {
     if (!columns.includes(key)) throw new Error(`Unsupported ${name} field: ${key}`);
     return `"${key}"`;
@@ -40,30 +40,44 @@ function model(MongoModel) {
     const clauses = Object.entries(filter).map(([key, value]) => {
       const field = column(key);
       if (value === null) return `${field} IS NULL`;
+      if (value && typeof value === "object" && "$ne" in value) {
+        if (value.$ne === null) return `${field} IS NOT NULL`;
+        values.push(id(value.$ne));
+        return `${field} IS DISTINCT FROM $${values.length}`;
+      }
       values.push(id(value));
       return `${field} = $${values.length}`;
     });
     return clauses.length ? clauses.join(" AND ") : "TRUE";
   }
-  function validated(input) {
+  async function validated(input) {
     const data = copy(input);
+    // The password virtual must survive copying so the schema hook can store it.
+    if (input.password !== undefined) data.password = input.password;
     // A populated reference must be stored as its ID, never as a JSON object.
     for (const key of columns) {
-      const field = MongoModel.schema.path(key);
-      if (field.options.ref) data[key] = id(data[key]);
+      if (schema.path(key)?.options.ref) data[key] = id(data[key]);
     }
     if (name === "SalesOrder") {
       data.payments = (data.payments || []).map(payment => ({ ...payment, collectedBy: id(payment.collectedBy) }));
     }
     const doc = new MongoModel(data);
-    const error = doc.validateSync();
-    if (error) { error.status = 400; throw error; }
-    return copy(doc.toObject({ versionKey: false }));
+    try { await doc.validate(); }
+    catch (error) { error.status = 400; throw error; }
+    return copy(doc.toObject({ versionKey: false, virtuals: false }));
   }
-  function selectFields(data, selection) {
-    if (!selection) return data;
-    const fields = new Set(["_id", ...selection.split(/\s+/).filter(Boolean)]);
-    return Object.fromEntries(Object.entries(data).filter(([key]) => fields.has(key)));
+  // Same rules as Mongoose: "a b" includes, "-a" excludes, "+a" adds a hidden field.
+  function selectFields(row, selection = "") {
+    const tokens = selection.split(/\s+/).filter(Boolean);
+    const added = tokens.filter(token => token[0] === "+").map(token => token.slice(1));
+    const removed = tokens.filter(token => token[0] === "-").map(token => token.slice(1));
+    const only = tokens.filter(token => !"+-".includes(token[0]));
+    return Object.fromEntries(Object.entries(row).filter(([key]) => {
+      if (removed.includes(key)) return false;
+      if (added.includes(key)) return true;
+      if (only.length) return key === "_id" || only.includes(key);
+      return !hidden.has(key);
+    }));
   }
   async function populate(document, field, selection) {
     const parts = field.split(".");
@@ -75,7 +89,7 @@ function model(MongoModel) {
       }
       return document;
     }
-    const ref = MongoModel.schema.path(field)?.options.ref;
+    const ref = schema.path(field)?.options.ref;
     if (!ref) throw new Error(`Unsupported population: ${name}.${field}`);
     document[field] = document[field] ? await registry.get(ref).findById(id(document[field])).select(selection) : null;
     return document;
@@ -83,25 +97,57 @@ function model(MongoModel) {
   function hydrate(row, selection) {
     if (!row) return null;
     const document = selectFields(row, selection);
-    let originalUpdatedAt = row.updatedAt;
+    let stored = row;
+    const partial = (selection || "").split(/\s+/).some(token => token && token[0] !== "+");
+    const methods = Object.entries(schema.methods).map(([key, method]) => [key, { value: method }]);
     Object.defineProperties(document, {
+      ...Object.fromEntries(methods),
       toObject: { value: () => copy(document) },
       populate: { value: (field, fields) => populate(document, field, fields) },
       save: { value: async () => {
-        if (selection) throw new Error("Cannot save a partial record.");
-        const data = validated(document);
-        data.updatedAt = new Date(Math.max(Date.now(), new Date(originalUpdatedAt).getTime() + 1));
+        if (partial) throw new Error("Cannot save a partial record.");
+        // Hidden fields are not on the document, so keep their stored values.
+        const data = await validated({ ...stored, ...document });
+        data.updatedAt = new Date(Math.max(Date.now(), new Date(stored.updatedAt).getTime() + 1));
         const keys = columns.filter(key => key !== "_id" && key !== "createdAt");
         const values = valuesFor(data, keys);
-        const condition = where({ _id: document._id, updatedAt: originalUpdatedAt }, values);
+        const condition = where({ _id: stored._id, updatedAt: stored.updatedAt }, values);
         const result = await query(`UPDATE ${table} SET ${keys.map((key, i) => `${column(key)} = $${i + 1}`).join(", ")} WHERE ${condition} RETURNING *`, values);
         if (!result.rowCount) throw conflict();
-        Object.assign(document, result.rows[0]);
-        originalUpdatedAt = document.updatedAt;
+        stored = result.rows[0];
+        Object.assign(document, selectFields(stored, selection));
         return document;
       } }
     });
     return document;
+  }
+  async function firstRow(filter) {
+    const values = [];
+    const result = await query(`SELECT * FROM ${table} WHERE ${where(filter, values)} LIMIT 1`, values);
+    return result.rows[0] || null;
+  }
+  // Applies $set, $unset, $inc and $currentDate to one matching row. The updatedAt
+  // condition detects a concurrent write, in which case the row is read again.
+  async function updateRow(filter, update) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const before = await firstRow(filter);
+      if (!before) return null;
+      const changes = { ...update.$set };
+      for (const key of Object.keys(update.$unset || {})) changes[key] = null;
+      for (const [key, amount] of Object.entries(update.$inc || {})) changes[key] = (before[key] || 0) + amount;
+      for (const key of Object.keys(update.$currentDate || {})) changes[key] = new Date();
+      const data = await validated({ ...before, ...changes });
+      data.updatedAt = new Date(Math.max(Date.now(), new Date(before.updatedAt).getTime() + 1));
+      const keys = [...new Set([...Object.keys(changes), "updatedAt"])];
+      const values = valuesFor(data, keys);
+      const assignments = keys.map((key, i) => `${column(key)} = $${i + 1}`).join(", ");
+      const condition = where({ ...filter, _id: before._id, updatedAt: before.updatedAt }, values);
+      const result = await query(`UPDATE ${table} SET ${assignments} WHERE ${condition} RETURNING *`, values);
+      if (result.rowCount) return { before, after: result.rows[0] };
+      // A caller that pinned updatedAt wants to be told about the conflict.
+      if (filter.updatedAt !== undefined) return null;
+    }
+    throw conflict();
   }
   class Query {
     constructor(filter, single = false) { this.filter = filter; this.single = single; this.populations = []; }
@@ -126,16 +172,21 @@ function model(MongoModel) {
   }
   async function insert(input, client = getPool()) {
     const now = new Date();
-    const data = validated({ ...input, createdAt: input.createdAt || now, updatedAt: input.updatedAt || now });
+    const data = await validated({ ...input, createdAt: input.createdAt || now, updatedAt: input.updatedAt || now });
     const result = await query(`INSERT INTO ${table} (${columns.map(column).join(", ")}) VALUES (${columns.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING *`, valuesFor(data, columns), client);
     return hydrate(result.rows[0]);
   }
   const repository = {
+    ...schema.statics,
     modelName: name,
     create: input => insert(input),
     find: (filter = {}) => new Query(filter),
     findOne: (filter = {}) => new Query(filter, true),
     findById: value => new Query({ _id: value }, true),
+    async exists(filter) {
+      const row = await firstRow(filter);
+      return row ? { _id: row._id } : null;
+    },
     async insertMany(inputs) {
       const client = await getPool().connect();
       try {
@@ -147,16 +198,30 @@ function model(MongoModel) {
       } catch (error) { await client.query("ROLLBACK"); throw error; }
       finally { client.release(); }
     },
-    async findOneAndUpdate(filter, update, options = {}) {
-      const before = await repository.findOne(filter);
-      if (!before) return null;
-      const data = validated({ ...before, ...update.$set });
-      data.updatedAt = new Date(Math.max(Date.now(), new Date(before.updatedAt).getTime() + 1));
-      const keys = columns.filter(key => key !== "_id" && key !== "createdAt");
-      const values = valuesFor(data, keys);
-      const condition = where({ ...filter, updatedAt: before.updatedAt }, values);
-      const result = await query(`UPDATE ${table} SET ${keys.map((key, i) => `${column(key)} = $${i + 1}`).join(", ")} WHERE ${condition} RETURNING *`, values);
-      return result.rowCount ? (options.new ? hydrate(result.rows[0]) : before) : null;
+    // Awaitable like a Mongoose query, so callers can choose fields with select().
+    findOneAndUpdate(filter, update, options = {}) {
+      let selection;
+      const run = async () => {
+        const result = await updateRow(filter, update);
+        return result && hydrate(options.new ? result.after : result.before, selection);
+      };
+      return {
+        select(fields) { selection = fields; return this; },
+        then: (resolve, reject) => run().then(resolve, reject)
+      };
+    },
+    async updateOne(filter, update) {
+      const count = await updateRow(filter, update) ? 1 : 0;
+      return { matchedCount: count, modifiedCount: count };
+    },
+    async updateMany(filter, update) {
+      const values = [];
+      const result = await query(`SELECT "_id" FROM ${table} WHERE ${where(filter, values)}`, values);
+      let count = 0;
+      for (const row of result.rows) {
+        if (await updateRow({ ...filter, _id: row._id }, update)) count++;
+      }
+      return { matchedCount: count, modifiedCount: count };
     },
     async addressSuggestions(owner, input) {
       if (name !== "Customer") throw new Error("Address lookup is only supported for customers.");

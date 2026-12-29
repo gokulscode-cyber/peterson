@@ -28,6 +28,7 @@ module.exports = async function createAccount(body, role, access = {}) {
     reject("Password must contain 5 to 20 characters.");
   }
   const duplicate = "This Email ID is already registered.";
+  await SalesPerson.releaseDeletedUserId(profile.userId);
   if (await SalesPerson.exists({ userId: profile.userId })) reject(duplicate, 409);
 
   try {

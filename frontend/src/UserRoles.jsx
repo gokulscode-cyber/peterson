@@ -125,7 +125,7 @@ function Directory({ currentId, canCreate, onProfile }) {
                 setNotice("Deleted " + user.userId + ". Sales records were kept.");
               }}>
                 Delete <strong>{user.fullName} ({user.userId})</strong>? This signs them out and removes their login.
-                Sales records will be kept and the user ID will remain reserved.
+                Sales records will be kept, and the email ID can be used again.
               </DeleteButton>}
           </div>}
         </div>)}

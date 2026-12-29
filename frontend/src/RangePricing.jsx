@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, Pencil, Plus, X } from "lucide-react";
-import { meshes, doors, boxes, validLimits, categoryLabel } from "../../shared/pricing.mjs";
+import { meshes, doors, boxes, validLimits } from "../../shared/pricing.mjs";
 import DeleteButton from "./DeleteButton";
 import ScrollableTable from "./ScrollableTable";
 import BulkRanges, { downloadWorkbook } from "./BulkRanges";
@@ -141,7 +141,6 @@ export default function RangePricing({ ranges, setRanges, hasPrices, supportsAre
         setNotice("Imported " + count + (count === 1 ? " range" : " ranges") + " for all users.");
       }}/>
     </div>
-    <p>Enter width and height in inches. A window gets this price when its width and its height are both within the range. If ranges overlap, the smaller range is used. The ft² is shown for information only. Sales staff enter quantity when measuring.</p>
     {!supportsAreaRanges && <p className="alert error" role="alert">Restart the backend and refresh this page to save ranges.</p>}
     {ranges && !ranges.length && !hasPrices && <p><strong>Saving the first price switches new measurements to custom pricing.</strong> Only priced combinations can be used.</p>}
     <RangeForm {...formProps}/>
@@ -174,7 +173,7 @@ export default function RangePricing({ ranges, setRanges, hasPrices, supportsAre
       {!shown.length ? <p>No saved ranges match these filters.</p> : <ScrollableTable>
         <table className="range-table" aria-labelledby="saved-ranges">
           <thead><tr>
-            {["No.", "Mesh type", "Door type", "Box type", "Min size (in)", "Max size (in)", "Actual ft²", "Category", "Total price", "Actions"].map(title =>
+            {["No.", "Mesh type", "Door type", "Box type", "Min size (in)", "Max size (in)", "Actual ft²", "Total price", "Actions"].map(title =>
               <th key={title} scope="col">{title}</th>)}
           </tr></thead>
           <tbody>{shown.map(({ saved, rowNumber }) => {
@@ -187,7 +186,6 @@ export default function RangePricing({ ranges, setRanges, hasPrices, supportsAre
               <td><div>{rule.minWidth} × {rule.minHeight}</div></td>
               <td><div>{rule.maxWidth} × {rule.maxHeight}</div></td>
               <td>{areaValue(rule.minWidth, rule.minHeight)} – {areaValue(rule.maxWidth, rule.maxHeight)}</td>
-              <td><div>{categoryLabel(rule.feetCategory) || "—"}</div></td>
               <td><div><strong>{money.format(rule.price)}</strong>
                 {rule.fixedSqFt && <small>{rule.fixedSqFt} ft² × {money.format(rule.rate)}</small>}
               </div></td>

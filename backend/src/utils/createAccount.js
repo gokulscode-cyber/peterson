@@ -18,7 +18,12 @@ function readProfile(body, role, phoneOptional = false) {
   if (!isEmail && !/^[a-z0-9._@-]{3,30}$/.test(normalizedId)) {
     reject("Enter a valid email ID.");
   }
-  return { fullName: fullName.trim(), phone: phone.trim(), userId: normalizedId, role };
+  const { roleTitle } = body;
+  if (roleTitle !== undefined && (typeof roleTitle !== "string" || roleTitle.trim().length > 40)) {
+    reject("Role name must be 40 characters or fewer.");
+  }
+  return { fullName: fullName.trim(), phone: phone.trim(), userId: normalizedId, role,
+    ...(roleTitle === undefined ? {} : { roleTitle: roleTitle.trim() }) };
 }
 
 module.exports = async function createAccount(body, role, access = {}) {

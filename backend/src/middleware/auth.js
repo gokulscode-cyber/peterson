@@ -7,7 +7,7 @@ module.exports = async function auth(req, res, next) {
     const token = header.startsWith("Bearer ") ? header.slice(7) : null;
     if (!token) return res.status(401).json({ message: "Please log in to continue." });
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const person = await SalesPerson.findById(decoded.id).select("_id fullName userId phone role protectedAdmin active permissions sessionVersion");
+    const person = await SalesPerson.findById(decoded.id).select("_id fullName userId phone role roleTitle protectedAdmin active permissions sessionVersion");
     if (!person) return res.status(401).json({ message: "Account not found. Please log in again." });
     if (!person.active || (decoded.version ?? 0) !== person.sessionVersion) {
       return res.status(401).json({ message: "Session revoked. Please sign in again." });

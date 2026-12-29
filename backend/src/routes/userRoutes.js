@@ -4,7 +4,7 @@ const SalesPerson = require("../models/SalesPerson");
 const auth = require("../middleware/auth");
 const createAccount = require("../utils/createAccount");
 const makeToken = require("../utils/makeToken");
-const fields = "_id fullName userId role protectedAdmin active permissions createdAt lastLoginAt lastLogoutAt";
+const fields = "_id fullName userId role roleTitle protectedAdmin active permissions createdAt lastLoginAt lastLogoutAt";
 
 router.use(auth, (req, res, next) => {
   if (req.salesPerson.role !== "admin") {
@@ -156,8 +156,8 @@ router.post("/", async (req, res, next) => {
     const person = hasUserId
       ? await createAccount(body, body.role, access)
       : await createAccountWithGeneratedUserId(body, access);
-    const { _id, fullName, userId, role, protectedAdmin, active, permissions, createdAt, lastLoginAt, lastLogoutAt } = person;
-    res.status(201).json({ user: { _id, fullName, userId, phone: person.phone, role, protectedAdmin, active, permissions, createdAt, lastLoginAt, lastLogoutAt } });
+    const { _id, fullName, userId, role, roleTitle, protectedAdmin, active, permissions, createdAt, lastLoginAt, lastLogoutAt } = person;
+    res.status(201).json({ user: { _id, fullName, userId, phone: person.phone, role, roleTitle, protectedAdmin, active, permissions, createdAt, lastLoginAt, lastLogoutAt } });
   } catch (error) { next(error); }
 });
 
@@ -188,7 +188,7 @@ router.patch("/:id/role", async (req, res, next) => {
     }
     const user = await SalesPerson.findOneAndUpdate(
       { _id: id, deletedAt: null, protectedAdmin: { $ne: true } },
-      { $set: { role } }, { new: true, runValidators: true }
+      { $set: { role, roleTitle: "" } }, { new: true, runValidators: true }
     ).select(fields);
     if (!user) {
       const exists = await SalesPerson.exists({ _id: id, deletedAt: null });

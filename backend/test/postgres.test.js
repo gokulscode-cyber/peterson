@@ -194,6 +194,11 @@ test("roles, plain-text passwords, sessions and reuse of a deleted email", async
   assert.equal(created.status, 201);
   const staff = created.body.user._id;
   assert.equal(created.body.user.passwordPlain, undefined);
+  const titled = await request("POST", "/users", {
+    fullName: "Fitter", userId: "fitter@example.com", phone: "1234567890", password: "staff-pass", role: "sales", roleTitle: "Fitter"
+  });
+  assert.equal(titled.body.user.roleTitle, "Fitter");
+  assert.equal(titled.body.user.role, "sales");
   const list = await request("GET", "/users?profiles=1");
   assert.ok(list.body.users.every(user => user.passwordPlain === undefined));
   const profile = await request("GET", `/users/${staff}/profile`);

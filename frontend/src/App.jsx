@@ -180,7 +180,7 @@ function App() {
         <span>PETERSON</span>
         <button className="icon-button menu-close" aria-label="Close menu" onClick={() => setMenuOpen(false)}><X/></button>
       </div>
-      <div className="side-user"><div className="avatar"><UserRound size={18}/></div><div><strong>{session.salesPerson.fullName}</strong><small>{roleName(session.salesPerson.role, session.salesPerson.protectedAdmin)}</small></div></div>
+      <div className="side-user"><div className="avatar"><UserRound size={18}/></div><div><strong>{session.salesPerson.fullName}</strong><small>{roleName(session.salesPerson.role, session.salesPerson.protectedAdmin, session.salesPerson.roleTitle)}</small></div></div>
       <nav aria-label="Pages" onClick={() => setMenuOpen(false)}>
         {primaryLinks(false)}
         {admin && <NavItem to="/users" icon={<ShieldCheck size={19}/>} label={session.salesPerson.protectedAdmin ? "User Role Management" : "User Roles"} active={location.pathname === "/users"}/>}
@@ -259,7 +259,7 @@ function ProfileMenu({ person, logout }) {
     <div hidden={!open} id="profile-details" className="profile-dropdown">
       <div className="profile-card">
         <strong>{person.fullName}</strong>
-        <small>{roleName(person.role, person.protectedAdmin)}</small>
+        <small>{roleName(person.role, person.protectedAdmin, person.roleTitle)}</small>
         <div>{person.userId}</div>
         {person.phone && <div>{person.phone}</div>}
         <button type="button" onClick={logout}><LogOut size={15}/> Logout</button>
@@ -291,7 +291,7 @@ function Dashboard({ person }) {
   }, []);
   return <>
     <PageTitle icon={LayoutDashboard} title="Sales Dashboard"/>
-    <div className="welcome-panel"><div><span className="eyebrow light">{roleName(person.role, person.protectedAdmin).toUpperCase()} WORKSPACE</span><h2>Hello, {person.fullName}</h2><p>Choose an available section from the menu to get started.</p></div><div className="welcome-icon"><Ruler size={44}/></div></div>
+    <div className="welcome-panel"><div><span className="eyebrow light">{roleName(person.role, person.protectedAdmin, person.roleTitle).toUpperCase()} WORKSPACE</span><h2>Hello, {person.fullName}</h2><p>Choose an available section from the menu to get started.</p></div><div className="welcome-icon"><Ruler size={44}/></div></div>
     {error && <div className="alert error">{error}</div>}
     <div className="stats-grid">
       {access.customers && <StatCard icon={Users} label="My Customers" value={stats.customers}/>}
@@ -299,7 +299,7 @@ function Dashboard({ person }) {
     </div>
     {person.role === "admin" && <Link to="/users" className="stat-card access-link">
       <span className="stat-icon"><ShieldCheck size={22}/></span>
-      <span><small>Your role</small><strong>{roleName(person.role, person.protectedAdmin)}</strong></span>
+      <span><small>Your role</small><strong>{roleName(person.role, person.protectedAdmin, person.roleTitle)}</strong></span>
       <span>{person.protectedAdmin ? "Manage users" : "View users"} →</span>
     </Link>}
   </>;

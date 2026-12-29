@@ -25,7 +25,7 @@ function AccessFields({ value, change }) {
   </div>;
 }
 
-export const roleName = (role, protectedAdmin) => protectedAdmin ? "Super Admin" : role === "admin" ? "Admin" : "Sales Person";
+export const roleName = (role, protectedAdmin, title) => protectedAdmin ? "Super Admin" : role === "admin" ? "Admin" : title || "Sales Person";
 
 export default function UserRoles({ person, onProfile }) {
   if (person.role !== "admin") return null;
@@ -110,7 +110,7 @@ function Directory({ currentId, canCreate, onProfile }) {
             <span className="stat-icon">{user.fullName.trim().split(/\s+/).slice(0,2).map(word => word[0]).join("").toUpperCase()}</span>
             <div><strong>{user.fullName}{user._id === currentId && " (you)"}</strong><small>{user.userId}</small></div>
           </div>
-          <span className={"role-tag " + user.role}>{roleName(user.role, user.protectedAdmin)}</span>
+          <span className={"role-tag " + user.role}>{roleName(user.role, user.protectedAdmin, user.roleTitle)}</span>
           <span className={"account-status " + (user.active ? "enabled" : "disabled")}>{user.active ? "Active" : "Inactive"}</span>
           <AccountDate label="Account created" value={user.createdAt}/>
           <AccountDate label="Last login" value={user.lastLoginAt}/>
@@ -182,14 +182,11 @@ function UserForm({ profile, close, saved }) {
     event.preventDefault();
     const { confirmPassword, ...account } = Object.fromEntries(new FormData(event.currentTarget));
     if (!profile?.protectedAdmin) {
-      const role = account.role.trim().toLowerCase().replace(/\s+/g, " ");
-      if (role === "admin") account.role = "admin";
-      else if (["sales", "sales person", "salesperson"].includes(role)) account.role = "sales";
-      else {
-        setError("Enter Admin or Sales Person for Role.");
-        event.currentTarget.elements.namedItem("role").focus();
-        return;
-      }
+      // "Admin" grants admin access; any other title has Sales Person access.
+      const title = account.role.trim().replace(/\s+/g, " ");
+      const lower = title.toLowerCase();
+      account.role = lower === "admin" ? "admin" : "sales";
+      account.roleTitle = ["admin", "sales", "sales person", "salesperson"].includes(lower) ? "" : title;
     }
     if ((!profileId || account.password || confirmPassword) && account.password !== confirmPassword) {
       return setError("Passwords do not match.");
@@ -227,8 +224,9 @@ function UserForm({ profile, close, saved }) {
       <label>Email ID<input type={profile?.protectedAdmin ? "text" : "email"} name="userId" defaultValue={profile?.userId} required maxLength={254} autoCapitalize="none" autoComplete={profile?.protectedAdmin ? "username" : "off"}/></label>
       {profile?.protectedAdmin ? <label>Role<input value="Super Admin" readOnly/></label> :
       <label>Role
-        <input type="text" name="role" defaultValue={profile ? roleName(profile.role) : ""}
-          placeholder="Sales Person or Admin" required autoComplete="off"/>
+        <input type="text" name="role" defaultValue={profile ? roleName(profile.role, false, profile.roleTitle) : ""}
+          placeholder="Type any role" required maxLength={40} autoComplete="off"/>
+        <small>Only "Admin" gets admin access. Other roles have Sales Person access.</small>
       </label>}
       {!profile?.protectedAdmin && <AccessFields value={access} change={setAccess}/>}
       {profileId &&

@@ -4,7 +4,7 @@ const SalesPerson = require("../models/SalesPerson");
 const auth = require("../middleware/auth");
 
 const publicPerson = (person) => ({
-  id: person._id, active: person.active, permissions: person.permissions, fullName: person.fullName, userId: person.userId, phone: person.phone, protectedAdmin: person.protectedAdmin, role: person.role
+  id: person._id, active: person.active, permissions: person.permissions, fullName: person.fullName, userId: person.userId, phone: person.phone, protectedAdmin: person.protectedAdmin, role: person.role, roleTitle: person.roleTitle
 });
 
 const createAccount = require("../utils/createAccount");

@@ -135,10 +135,8 @@ router.post("/", async (req, res, next) => {
     const { customerId, windows, notes, tokenAmount = 0 } = req.body;
     const photo = imageFields(req.body.image);
     if (!photo) return res.status(400).json({ message: "Invalid or oversized measurement image." });
-    const { leads, orders } = req.salesPerson.permissions;
-    if (tokenAmount !== 0 && (!leads || !orders)) {
-      return res.status(403).json({ message: "Collecting a token requires Leads and Orders access." });
-    }
+    // Anyone who can measure can collect a token; Leads access only controls who can browse them.
+    const { leads } = req.salesPerson.permissions;
     if (!mongoose.isValidObjectId(customerId)) return res.status(400).json({ message: "Select a valid customer." });
     if (!Array.isArray(windows) || windows.length === 0) return res.status(400).json({ message: "Add at least one window." });
     const customer = await Customer.findOne({ _id: customerId, salesPerson: req.salesPerson._id, deletedAt: null });
@@ -154,7 +152,8 @@ router.post("/", async (req, res, next) => {
       salesPerson: req.salesPerson._id, customer: customer._id,
       ...measurement, ...photo, notes: notes || ""
     });
-    if (!leads) return res.status(201).json({ sheet });
+    // A collected token must always be recorded, so it gets a lead and an order.
+    if (!leads && tokenAmount === 0) return res.status(201).json({ sheet });
     const lead = await Lead.create({
       salesPerson: req.salesPerson._id, customer: customer._id, measurementSheet: sheet._id,
       tokenAmount,

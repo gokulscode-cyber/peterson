@@ -490,7 +490,8 @@ function NewMeasurement({ access }) {
           // A lost response can still mean success. Verify against the orders list below.
         }
       }
-      navigate("/orders", { state: { unverifiedSheetId: sheetData.sheet._id } });
+      if (access.orders) navigate("/orders", { state: { unverifiedSheetId: sheetData.sheet._id } });
+      else navigate("/measurements/" + sheetData.sheet._id);
     } catch (e) { setError(e.response?.data?.message || "Could not save measurement. Please try again."); }
     finally { setBusy(false); }
   }
@@ -508,7 +509,7 @@ function NewMeasurement({ access }) {
       <section className="panel">
         <WindowFields photo={photo} ranges={ranges} windows={windows} setWindows={setWindows} version={version}/>
       </section>
-      {access.leads && access.orders && <section className="panel form-grid">
+      <section className="panel form-grid">
         <label>Token Amount Received (₹) · Optional
           <input type="number" min="0" max={totalAmount ?? undefined} disabled={totalAmount === null} step="0.01" placeholder="0.00"
             value={tokenAmount} onChange={e => setTokenAmount(e.target.value)}/>
@@ -517,7 +518,7 @@ function NewMeasurement({ access }) {
         <label>Remaining Balance (₹)
           <input readOnly value={balance === null ? "—" : balance < 0 ? "Token exceeds the estimated total" : fmt(balance, 2)}/>
         </label>
-      </section>}
+      </section>
       <section className="price-summary">
         <div className="price-summary-total"><small>ESTIMATED TOTAL</small><strong>{totalAmount === null ? "—" : "₹" + fmt(totalAmount, 2)}</strong></div>
       </section>

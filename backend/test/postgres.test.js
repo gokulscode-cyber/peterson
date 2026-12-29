@@ -211,6 +211,12 @@ test("roles, plain-text passwords, sessions and reuse of a deleted email", async
   assert.equal((await request("PATCH", `/users/${staff}/access`, access)).status, 200);
   assert.equal((await request("GET", "/leads", null, session)).status, 403);
   assert.equal((await request("GET", "/orders", null, session)).status, 200);
+  // Without Leads access, a token is still recorded as an order.
+  const theirs = await request("POST", "/customers", { name: "Walk In", phone: "1", address: "Street" }, session);
+  const paid = await request("POST", "/measurements", { customerId: theirs.body.customer._id, tokenAmount: 10,
+    windows: [{ widthInches: 36, heightInches: 60, boxType: "Without Box", doorType: "Single Door", quantity: 1 }] }, session);
+  assert.equal(paid.status, 201);
+  assert.ok(paid.body.orderId);
 
   const changed = await request("PATCH", `/users/${staff}/profile`, {
     fullName: "Staff", userId: "staff@example.com", phone: "1234567890", role: "sales", password: "new-pass"

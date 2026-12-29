@@ -66,7 +66,7 @@ function RangeForm({ original, close, busy, setBusy, supportsAreaRanges, setRang
           </label>)}
         {["min", "max"].map((side, index) => <div className="range-limit" key={side}>
           {limits.slice(index * 2, index * 2 + 2).map(([name, label]) => number(name, label + " (in)", "0.00"))}
-          <output aria-live="polite">{index ? "Maximum area" : "Minimum area"}
+          <output aria-live="polite">{index ? "Actual ft² (maximum)" : "Actual ft² (minimum)"}
             <b>{areaLabel(draft[side + "Width"], draft[side + "Height"])}</b>
           </output>
         </div>)}
@@ -146,7 +146,7 @@ export default function RangePricing({ ranges, setRanges, hasPrices, supportsAre
       <ScrollableTable>
         <table className="range-table" aria-labelledby="saved-ranges">
           <thead><tr>
-            {["No.", "Mesh type", "Door type", "Box type", "Min size (in)", "Max size (in)", "Total price", "Actions"].map(title =>
+            {["No.", "Mesh type", "Door type", "Box type", "Min size (in)", "Max size (in)", "Actual ft²", "Total price", "Actions"].map(title =>
               <th key={title} scope="col">{title}</th>)}
           </tr></thead>
           <tbody>{ranges.map((saved, index) => {
@@ -157,8 +157,9 @@ export default function RangePricing({ ranges, setRanges, hasPrices, supportsAre
               <td>{rule.meshType}</td>
               <td>{rule.doorType || "Any"}</td>
               <td>{rule.boxType || "Any"}</td>
-              <td><div>{rule.minWidth} × {rule.minHeight}<small>{areaValue(rule.minWidth, rule.minHeight)}</small></div></td>
-              <td><div>{rule.maxWidth} × {rule.maxHeight}<small>{areaValue(rule.maxWidth, rule.maxHeight)}</small></div></td>
+              <td><div>{rule.minWidth} × {rule.minHeight}</div></td>
+              <td><div>{rule.maxWidth} × {rule.maxHeight}</div></td>
+              <td>{areaValue(rule.minWidth, rule.minHeight)} – {areaValue(rule.maxWidth, rule.maxHeight)}</td>
               <td><div><strong>{money.format(rule.price)}</strong>
                 {rule.fixedSqFt && <small>{rule.fixedSqFt} ft² × {money.format(rule.rate)}</small>}
               </div></td>

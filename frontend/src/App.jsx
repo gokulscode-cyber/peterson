@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { quoteWindow, totalCost } from "../../shared/pricing.mjs";
+import { quoteWindow, totalCost, meshes, doors, boxes, retiredMesh, MESH_PRICING } from "../../shared/pricing.mjs";
+import { areaLabel, money, pricedWindows } from "./measurementDisplay.mjs";
+import Pricing, { usePrices } from "./Pricing";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   Activity, ArrowDownToLine, ArrowLeft, CalendarDays, Check, ChevronDown, ClipboardList,
   DoorOpen, Eye, EyeOff, LayoutDashboard, LogOut, Menu, Pencil, Plus, Ruler, Search, Trash2, UserRound, Users, X
 } from "lucide-react";
 import api from "./api";
+import { SavedImage, useMeasurementImage } from "./MeasurementImage";
+import InstallApp from "./InstallApp";
+import petersonLogo from "./peterson.png";
+import UserRoles, { roleName } from "./UserRoles";
+import { IndianRupee, ShieldCheck } from "lucide-react";
 import DeleteButton from "./DeleteButton";
 import { activeMeasurements, customerKey } from "./customerGroups.mjs";
 import EditCustomerButton, { CustomerFields, LocationLink } from "./EditCustomerButton";
@@ -23,6 +30,10 @@ const fmt = (value, digits = 4) => Number(value || 0).toFixed(digits);
 const dateOnly = (date) => date ? new Date(date).toLocaleDateString("en-IN") : "—";
 
 function AuthPage({ onAuth }) {
+  const [registrationOpen, setRegistrationOpen] = useState(false);
+  useEffect(() => {
+    api.get("/auth/registration").then(({ data }) => setRegistrationOpen(data.open === true)).catch(() => {});
+  }, []);
   const [mode, setMode] = useState("login");
   const [form, setForm] = useState({ fullName: "", userId: "", phone: "", password: "" });
   const [busy, setBusy] = useState(false);
@@ -40,12 +51,14 @@ function AuthPage({ onAuth }) {
   }
   return <main className="auth-shell">
     <section className="auth-brand">
-      <div className="brand-mark">✥</div><div className="brand-name">PETERSON</div>
+      <img className="portal-logo" src={petersonLogo} alt="Peterson Hardwares"/>
       <p>Sales Person Portal</p>
       <div className="brand-caption">Measure accurately. Serve confidently.</div>
     </section>
     <section className="auth-card">
       <div className="eyebrow">PETERSON MOSQUITO NETS</div>
+      {import.meta.env.DEV && location.origin === "http://192.168.29.27:5173" &&
+        <p className="alert error">This connection is unencrypted. <a href="https://192.168.29.27:5443/login">Open the HTTPS login</a> on a device that trusts the portal certificate.</p>}
       <h1>{mode === "login" ? "Welcome back" : "Create your account"}</h1>
       <p className="muted">{mode === "login" ? "Sign in to manage your customer visits and measurements." : "Register as a sales person to get started."}</p>
       <form onSubmit={submit} className="form-stack">
@@ -53,15 +66,16 @@ function AuthPage({ onAuth }) {
           <label>Full Name<input name="fullName" value={form.fullName} onChange={update} placeholder="Enter your full name" required maxLength="80"/></label>
           <label>Phone Number<input name="phone" value={form.phone} onChange={update} placeholder="Enter phone number" required maxLength="20"/></label>
         </>}
-        <label>User ID<input name="userId" value={form.userId} onChange={update} placeholder="Enter your user ID" autoComplete="username" required minLength="3" maxLength="30"/></label>
-        <label>Password<div className="password-input-wrap"><input type={showPassword ? "text" : "password"} name="password" value={form.password} onChange={update} placeholder="Enter password" autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={mode === "register" ? 8 : 1}/><button type="button" className="password-toggle" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} title={showPassword ? "Hide password" : "Show password"}>{showPassword ? <EyeOff size={19}/> : <Eye size={19}/>}</button></div></label>
-        {mode === "register" && <small className="hint">User ID: 3–30 characters; letters, numbers, @, dot, underscore or hyphen. Password: at least 8 characters.</small>}
+        <label>Email ID<input name="userId" value={form.userId} onChange={update} placeholder="Enter your email ID" autoComplete="username" required minLength="3" maxLength="254"/></label>
+        <label>Password<div className="password-input-wrap"><input type={showPassword ? "text" : "password"} name="password" value={form.password} onChange={update} placeholder="Enter password" autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={mode === "register" ? 5 : 1} maxLength={mode === "register" ? 20 : undefined}/><button type="button" className="password-toggle" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} title={showPassword ? "Hide password" : "Show password"}>{showPassword ? <EyeOff size={19}/> : <Eye size={19}/>}</button></div></label>
+        {mode === "register" && <small className="hint">Email ID: your email address. Password: 5–20 characters.</small>}
         {error && <div className="alert error">{error}</div>}
         <button className="btn primary full" disabled={busy}>{busy ? "Please wait..." : mode === "login" ? "Login" : "Create Account"}</button>
       </form>
-      <div className="auth-switch">{mode === "login" ? "New sales person?" : "Already registered?"}
+      {registrationOpen ? <div className="auth-switch">{mode === "login" ? "New sales person?" : "Already registered?"}
         <button className="link-button" onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); setShowPassword(false); }}> {mode === "login" ? "Create account" : "Login"}</button>
-      </div>
+      </div> : <p className="muted">Need a login? Contact your Super Admin.</p>}
+      <InstallApp/>
     </section>
   </main>;
 }
@@ -75,52 +89,140 @@ function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+  const drawer = useRef(null);
+  useEffect(() => {
+    setMenuOpen(false);
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const opener = document.activeElement;
+    const wide = matchMedia("(min-width: 761px)");
+    const close = () => setMenuOpen(false);
+    const escape = e => { if (e.key === "Escape") close(); };
+    drawer.current?.querySelector(".menu-close")?.focus();
+    wide.addEventListener("change", close);
+    document.addEventListener("keydown", escape);
+    return () => {
+      wide.removeEventListener("change", close);
+      document.removeEventListener("keydown", escape);
+      opener?.focus({ preventScroll: true });
+    };
+  }, [menuOpen]);
 
-  function handleAuth(data) {
+  useEffect(() => {
+    const token = session?.token;
+    if (!token) return;
+    let active = true;
+    async function refresh() {
+      try {
+        const { data } = await api.get("/auth/me");
+        if (!active || localStorage.getItem("peterson_token") !== token) return;
+        localStorage.setItem("peterson_person", JSON.stringify(data.salesPerson));
+        setSession({ token, salesPerson: data.salesPerson });
+      } catch (error) {
+        if (active && error.response?.status === 401 && localStorage.getItem("peterson_token") === token) clearSession();
+      }
+    }
+    refresh();
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [session?.token]);
+
+  function saveSession(data) {
     localStorage.setItem("peterson_token", data.token);
     localStorage.setItem("peterson_person", JSON.stringify(data.salesPerson));
     setSession({ token: data.token, salesPerson: data.salesPerson });
+  }
+  function handleAuth(data) {
+    saveSession(data);
     navigate(location.pathname === "/customers" ? "/customers" + location.search : "/");
   }
   function logout() {
+    // Send the explicit logout even if the user immediately closes the tab.
+    fetch(api.getUri({ url: "/auth/logout" }), {
+      method: "POST", keepalive: true, headers: { Authorization: "Bearer " + session.token }
+    }).catch(() => {}); // Local sign-out must also work offline.
+    clearSession();
+  }
+  function clearSession() {
+    setMenuOpen(false);
     localStorage.removeItem("peterson_token"); localStorage.removeItem("peterson_person");
     setSession(null); navigate("/login");
   }
   if (!session) return <Routes><Route path="*" element={<AuthPage onAuth={handleAuth}/>}/></Routes>;
 
-  return <div className="app-layout">
-    <aside className={`sidebar ${menuOpen ? "open" : ""}`}>
-      <div className="side-brand"><span className="brand-mark small">✥</span><span>PETERSON</span></div>
-      <div className="side-user"><div className="avatar"><UserRound size={18}/></div><div><strong>{session.salesPerson.fullName}</strong><small>Sales Person</small></div></div>
-      <nav>
-        <NavItem to="/" icon={<LayoutDashboard size={19}/>} label="Dashboard" active={location.pathname === "/"}/>
-        <NavItem to="/customers" icon={<Users size={19}/>} label="My Customers" active={location.pathname.startsWith("/customers")}/>
-        <NavItem to="/leads" icon={<UserRound size={19}/>} label="Leads" active={location.pathname === "/leads"}/>
-        <NavItem to="/orders" icon={<ClipboardList size={19}/>} label="Orders" active={location.pathname === "/orders"}/>
-        <NavItem to="/new-measurement" icon={<Plus size={19}/>} label="New Measurement" active={location.pathname === "/new-measurement"}/>
+  const access = session.salesPerson.permissions;
+  const admin = session.salesPerson.role === "admin";
+  const owner = admin && session.salesPerson.protectedAdmin;
+  if (!access) return <main className="panel">Checking access... <button className="btn" onClick={logout}>Sign out</button></main>;
+  const primaryPages = [
+    { to: "/", label: "Dashboard", icon: LayoutDashboard },
+    { to: "/customers", label: "Customers", icon: Users, enabled: access.customers },
+    { to: "/leads", label: "Leads", icon: UserRound, enabled: access.leads },
+    { to: "/orders", label: "Orders", icon: ClipboardList, enabled: access.orders }
+  ].filter(page => page.to === "/" || page.enabled);
+  const currentPage = primaryPages.find(({ to }) => location.pathname === to || location.pathname.startsWith(to + "/"));
+  function primaryLinks(mobile) {
+    return primaryPages.map(page => <NavItem key={page.to} to={page.to}
+      icon={<page.icon size={mobile ? 20 : 19}/>} active={page === currentPage}
+      label={!mobile && page.to === "/customers" ? "My Customers" : page.label}/>);
+  }
+  return <div className="app-layout" key={JSON.stringify(access)}>
+    <aside id="site-menu" ref={drawer} aria-label="Main menu" className={`sidebar ${menuOpen ? "open" : ""}`}>
+      <div className="side-brand">
+        <span className="side-emblem"><img src={petersonLogo} alt=""/></span>
+        <span>PETERSON</span>
+        <button className="icon-button menu-close" aria-label="Close menu" onClick={() => setMenuOpen(false)}><X/></button>
+      </div>
+      <div className="side-user"><div className="avatar"><UserRound size={18}/></div><div><strong>{session.salesPerson.fullName}</strong><small>{roleName(session.salesPerson.role, session.salesPerson.protectedAdmin)}</small></div></div>
+      <nav aria-label="Pages" onClick={() => setMenuOpen(false)}>
+        {primaryLinks(false)}
+        {admin && <NavItem to="/users" icon={<ShieldCheck size={19}/>} label={session.salesPerson.protectedAdmin ? "User Role Management" : "User Roles"} active={location.pathname === "/users"}/>}
+        {owner && <NavItem to="/pricing" icon={<IndianRupee size={19}/>} label="Manage Pricing" active={location.pathname === "/pricing"}/>}
+        {access.measurements && <NavItem to="/new-measurement" icon={<Plus size={19}/>} label="New Measurement" active={location.pathname === "/new-measurement"}/>}
       </nav>
-      <button className="logout-side" onClick={logout}><LogOut size={18}/> Logout</button>
+      <div className="side-actions">
+        <InstallApp/>
+        <button className="logout-side" onClick={logout}><LogOut size={18}/> Logout</button>
+      </div>
     </aside>
     {menuOpen && <div className="mobile-scrim" onClick={() => setMenuOpen(false)}/>}
-    <main className="main-area">
+    <main className="main-area" inert={menuOpen ? "" : undefined}>
       <header className="topbar">
-        <button className="icon-button menu-toggle" onClick={() => setMenuOpen(!menuOpen)}><Menu/></button>
+        <button className="icon-button menu-toggle" aria-label="Open menu" aria-controls="site-menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Menu/></button>
         <div className="welcome">Welcome, {session.salesPerson.fullName}</div>
         <div className="topbar-right"><span className="server-status"><i/> Server Active</span><ProfileMenu person={session.salesPerson} logout={logout}/></div>
       </header>
       <div className="page-content">
         <Routes>
+          {owner && <Route path="/pricing" element={<Pricing/>}/>}
+          {admin && <Route path="/users" element={<UserRoles person={session.salesPerson} key={session.salesPerson.id}
+            onProfile={({ fullName, userId, phone }, token = session.token) => {
+              if (localStorage.getItem("peterson_token") === session.token) {
+                saveSession({ token, salesPerson: { ...session.salesPerson, fullName, userId, phone } });
+              }
+            }}/>}/>}
           <Route path="/" element={<Dashboard person={session.salesPerson}/>}/>
-          <Route path="/customers" element={<Customers/>}/>
-          <Route path="/customers/:id" element={<CustomerDetails/>}/>
-          <Route path="/new-measurement" element={<NewMeasurement/>}/>
-          <Route path="/measurements/:id" element={<MeasurementDetail/>}/>
-          <Route path="/leads" element={<Leads/>}/>
-          <Route path="/orders" element={<Orders/>}/>
+          {access.customers && <Route path="/customers" element={<Customers/>}/>}
+          {access.customers && <Route path="/customers/:id" element={<CustomerDetails access={access}/>}/>}
+          {access.measurements && <Route path="/new-measurement" element={<NewMeasurement access={access}/>}/>}
+          {access.measurements && <Route path="/measurements/:id" element={<MeasurementDetail access={access}/>}/>}
+          {access.leads && <Route path="/leads" element={<Leads access={access}/>}/>}
+          {access.orders && <Route path="/orders" element={<Orders access={access}/>}/>}
           <Route path="*" element={<Navigate to="/" replace/>}/>
         </Routes>
       </div>
       <footer>Copyright © {new Date().getFullYear()} <b>PETERSON HARDWARES.</b> All rights reserved. Peterson Sales Portal</footer>
+      <nav className="mobile-nav" aria-label="Quick links">
+        {primaryLinks(true)}
+        <button className={currentPage ? "nav-item" : "nav-item active"} aria-controls="site-menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Menu size={20}/>More</button>
+      </nav>
     </main>
   </div>;
 }
@@ -157,7 +259,7 @@ function ProfileMenu({ person, logout }) {
     <div hidden={!open} id="profile-details" className="profile-dropdown">
       <div className="profile-card">
         <strong>{person.fullName}</strong>
-        <small>Sales Person</small>
+        <small>{roleName(person.role, person.protectedAdmin)}</small>
         <div>{person.userId}</div>
         {person.phone && <div>{person.phone}</div>}
         <button type="button" onClick={logout}><LogOut size={15}/> Logout</button>
@@ -168,7 +270,7 @@ function ProfileMenu({ person, logout }) {
 
 function NavItem({ to, icon, label, active }) {
   const navigate = useNavigate();
-  return <button className={`nav-item ${active ? "active" : ""}`} onClick={() => navigate(to)}>{icon}<span>{label}</span></button>;
+  return <button className={`nav-item ${active ? "active" : ""}`} aria-current={active ? "page" : undefined} onClick={() => navigate(to)}>{icon}<span>{label}</span></button>;
 }
 
 function PageTitle({ icon: Icon, title, children }) {
@@ -176,21 +278,30 @@ function PageTitle({ icon: Icon, title, children }) {
 }
 
 function Dashboard({ person }) {
+  const access = person.permissions;
   const [stats, setStats] = useState({ customers: 0, area: 0 });
   const [error, setError] = useState("");
   useEffect(() => {
-    Promise.all([api.get("/customers"), api.get("/measurements")]).then(([c, m]) => {
+    Promise.all([
+      access.customers ? api.get("/customers") : { data: { customers: [] } },
+      access.measurements ? api.get("/measurements") : { data: { sheets: [] } }
+    ]).then(([c, m]) => {
       setStats({ customers: c.data.customers.length, area: m.data.sheets.reduce((s, x) => s + x.totalAreaSqM, 0) });
     }).catch(e => setError(e.response?.data?.message || "Unable to load dashboard."));
   }, []);
   return <>
     <PageTitle icon={LayoutDashboard} title="Sales Dashboard"/>
-    <div className="welcome-panel"><div><span className="eyebrow light">SALES PERSON WORKSPACE</span><h2>Hello, {person.fullName}</h2><p>Manage your customer visits and submit accurate window measurements.</p></div><div className="welcome-icon"><Ruler size={44}/></div></div>
+    <div className="welcome-panel"><div><span className="eyebrow light">{roleName(person.role, person.protectedAdmin).toUpperCase()} WORKSPACE</span><h2>Hello, {person.fullName}</h2><p>Choose an available section from the menu to get started.</p></div><div className="welcome-icon"><Ruler size={44}/></div></div>
     {error && <div className="alert error">{error}</div>}
     <div className="stats-grid">
-      <StatCard icon={Users} label="My Customers" value={stats.customers}/>
-      <StatCard icon={Activity} label="Total Measured Area" value={`${fmt(stats.area, 2)} m² / ${fmt(toSquareFeet(stats.area), 2)} ft²`}/>
+      {access.customers && <StatCard icon={Users} label="My Customers" value={stats.customers}/>}
+      {access.measurements && <StatCard icon={Activity} label="Total Measured Area" value={`${fmt(stats.area, 2)} m² / ${fmt(toSquareFeet(stats.area), 2)} ft²`}/>}
     </div>
+    {person.role === "admin" && <Link to="/users" className="stat-card access-link">
+      <span className="stat-icon"><ShieldCheck size={22}/></span>
+      <span><small>Your role</small><strong>{roleName(person.role, person.protectedAdmin)}</strong></span>
+      <span>{person.protectedAdmin ? "Manage users" : "View users"} →</span>
+    </Link>}
   </>;
 }
 function StatCard({ icon: Icon, label, value }) {
@@ -262,48 +373,63 @@ function Customers() {
   </>;
 }
 
-function WindowFields({ windows, setWindows, rate = 0, editing = false, version }) {
-  const needsOptions = !rate && version !== "legacy";
+function WindowFields({ photo, windows, setWindows, rate = 0, editing = false, version, ranges }) {
+  const hasRanges = !!ranges?.length && version === MESH_PRICING;
   const updateWindow = (index, key, value) => setWindows(old => old.map((w, i) => i === index ? { ...w, [key]: value } : w));
   function addWindow() { setWindows(old => [...old, { label: `Window ${old.length + 1}`, widthInches: "", heightInches: "", quantity: 1 }]); }
   return <>
-        <div className="section-heading">{!editing && <span className="step">02</span>}<div><h2>Window Measurements</h2><p>{needsOptions ? "Enter dimensions in inches and choose a box option and door type to see the cost." : "Enter dimensions in inches to calculate the cost."}</p></div><button type="button" className="btn outline add-window" onClick={addWindow}><Plus size={17}/> Add Window</button></div>
+        <div className="section-heading">{!editing && <span className="step">02</span>}<div><h2>Window Measurements</h2><p>{version === MESH_PRICING ? "Choose a window type and enter dimensions in inches. Matching prices apply automatically." : !rate && version !== "legacy" ? "Blank options use the single door and without box rates." : "Enter dimensions in inches to calculate the cost."}</p></div>
+          <div className="window-actions">
+            {photo.button}
+            <button type="button" className="btn outline add-window" onClick={addWindow}><Plus size={17}/> Add Window</button>
+          </div>
+        </div>
+        {photo.preview}
         <div className="window-list">
           {windows.map((w, i) => {
             const actualSqFt = w.widthInches > 0 && w.heightInches > 0 ? w.widthInches * w.heightInches / 144 : null;
-            const missingBox = needsOptions && !w.boxType;
             const { cost, message } = rate
               ? { cost: toSquareFeet(toMeters(w.widthInches) * toMeters(w.heightInches)) * Number(w.quantity) * rate }
               : quoteWindow(w, version);
+            const totalText = cost > 0 ? money.format(cost) : message || "—";
             return <div className="window-card" key={i}>
               <div className="window-grid">
                 <label>Window Name<input maxLength={60} value={w.label} onChange={e => updateWindow(i, "label", e.target.value)} placeholder={`Window ${i+1}`}/></label>
-                <label>Width (Inches) *<input type="number" min="0.01" step="0.01" value={w.widthInches} onChange={e => updateWindow(i, "widthInches", e.target.value)} placeholder="e.g. 43" required/></label>
-                <label>Height (Inches) *<input type="number" min="0.01" step="0.01" value={w.heightInches} onChange={e => updateWindow(i, "heightInches", e.target.value)} placeholder="e.g. 48" required/></label>
+                <label>Window Type{version === MESH_PRICING && " *"}
+                  <select required={version === MESH_PRICING} value={w.meshType || ""} onChange={e => updateWindow(i, "meshType", e.target.value)}>
+                    <option value="" disabled={version === MESH_PRICING}>Select mesh</option>
+                    {retiredMesh(w.meshType) && <option hidden value={w.meshType}>Saved type</option>}
+                    {meshes.map(mesh => <option key={mesh}>{mesh}</option>)}
+                  </select>
+                </label>
+                {["widthInches", "heightInches"].map((name, axis) =>
+                  <label key={name}>{axis ? "Height" : "Width"} (Inches) *
+                    <input type="number" min="0.01" step="0.01" value={w[name]}
+                      onChange={e => updateWindow(i, name, e.target.value)}
+                      placeholder={axis ? "e.g. 48" : "e.g. 43"} required/>
+                  </label>)}
                 <label>Quantity<input type="number" min="1" max="1000" step="1" value={w.quantity} onChange={e => updateWindow(i, "quantity", e.target.value)} required/></label>
               </div>
               <div className="window-options">
-                {["With Box", "Without Box"].map(option =>
-                  <label key={option}>
-                    <input type="checkbox" checked={w.boxType === option}
-                      ref={input => input?.setCustomValidity(missingBox && option === "With Box" ? "Choose With Box or Without Box." : "")}
-                      onChange={e => updateWindow(i, "boxType", e.target.checked ? option : "")}/>
-                    {option}
-                  </label>
-                )}
-                <label>Door Type
-                  <select required={needsOptions} value={w.doorType || ""} onChange={e => updateWindow(i, "doorType", e.target.value)}>
-                    <option value="" hidden={needsOptions} disabled={needsOptions}>Select door</option>
-                    <option>Single Door</option>
-                    <option>Double Door</option>
-                  </select>
-                </label>
+                {[["doorType", "Door Type", doors], ["boxType", "Box Type", boxes]].map(([name, label, choices]) =>
+                  <label key={name}>{label} (optional)
+                    <select value={w[name] || ""} onChange={e => updateWindow(i, name, e.target.value)}>
+                      <option value="">Not specified</option>
+                      {choices.map(choice => <option key={choice}>{choice}</option>)}
+                    </select>
+                  </label>)}
               </div>
+              {hasRanges && <div className="sales-range">
+                <output>Area per window<b>{areaLabel(w.widthInches, w.heightInches)}</b></output>
+                <output aria-live="polite">Total price<strong>{totalText}</strong></output>
+              </div>}
               <div className="window-result">
-                <span className="window-area" title="Area per window before billing adjustments">Actual ft²
+                {w.priceCode && <span className="window-area">Price code <b>{w.priceCode}</b></span>}
+                {w.fixedSqFt && <span className="window-area">Billable area <b>{w.fixedSqFt} ft² × ₹{fmt(w.rangeRate, 2)}</b></span>}
+                {!hasRanges && <span className="window-area" title="Area per window before billing adjustments">Actual ft²
                   <b>{actualSqFt === null ? "—" : actualSqFt < 0.01 ? "<0.01" : fmt(actualSqFt, 2)}</b>
-                </span>
-                <span className="window-cost" aria-live="polite">Cost <b className={cost > 0 ? "red-text" : "pending-cost"}>{cost > 0 ? "₹" + fmt(cost, 2) : missingBox || !w.doorType ? "—" : message || "—"}</b></span>
+                </span>}
+                {!hasRanges && <span className="window-cost" aria-live="polite">Total price <b className={cost > 0 ? "red-text" : "pending-cost"}>{totalText}</b></span>}
                 {windows.length > 1 && <button type="button" className="icon-button danger-text" onClick={() => setWindows(old => old.filter((_, idx) => idx !== i))} title="Remove window"><Trash2 size={17}/></button>}
               </div>
             </div>;
@@ -312,19 +438,24 @@ function WindowFields({ windows, setWindows, rate = 0, editing = false, version 
   </>;
 }
 
-function NewMeasurement() {
+function NewMeasurement({ access }) {
+  const photo = useMeasurementImage();
   const navigate = useNavigate();
   const [customer, setCustomer] = useState({ name: "", phone: "", address: "", visitDate: new Date().toISOString().slice(0,10), remarks: "" });
   const [customerChoices, setCustomerChoices] = useState([]);
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [tokenAmount, setTokenAmount] = useState("");
-  const [windows, setWindows] = useState([{ label: "Window 1", widthInches: "", heightInches: "", quantity: 1 }]);
+  const [draft, setWindows] = useState([{ label: "Window 1", widthInches: "", heightInches: "", quantity: 1 }]);
+  const { prices, ranges, status } = usePrices();
+  const version = ranges?.length || (prices && Object.keys(prices).length) ? MESH_PRICING : undefined;
+  const windows = pricedWindows(draft, prices, ranges);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
-    api.get("/customers").then(({ data }) => setCustomerChoices(data.customers)).catch(e => setError(e.response?.data?.message || "Could not load saved customers."));
+    api.get(access.customers ? "/customers" : "/measurements/choices").then(({ data }) => setCustomerChoices(data.customers)).catch(e => setError(e.response?.data?.message || "Could not load saved customers."));
   }, []);
-  const totalAmount = totalCost(windows);
+  if (status) return status;
+  const totalAmount = totalCost(windows, version);
   const balance = totalAmount === null ? null : totalAmount - Number(tokenAmount);
   function chooseCustomer(id) {
     setSelectedCustomerId(id);
@@ -344,13 +475,13 @@ function NewMeasurement() {
     setBusy(true);
     try {
       const { data: sheetData } = await api.post("/measurements", {
-        customerId: selectedCustomerId,
+        customerId: selectedCustomerId, image: photo.image,
         tokenAmount: Number(tokenAmount),
         windows: windows.map(w => ({ ...w, widthInches: Number(w.widthInches), heightInches: Number(w.heightInches), quantity: Number(w.quantity) }))
       });
       const paid = Number(tokenAmount);
       if (paid === 0) {
-        navigate("/leads");
+        navigate(access.leads ? "/leads" : "/measurements/" + sheetData.sheet._id);
         return;
       }
       // Older API versions save the token but leave the lead pending.
@@ -373,13 +504,13 @@ function NewMeasurement() {
         <div className="form-grid">
           <CustomerPicker customers={customerChoices} value={selectedCustomerId} onChange={chooseCustomer}/>
           {selectedCustomerId && <div className="span-2 selected-customer-card"><strong>{customer.name}</strong><span>{customer.phone}</span><span>{customer.address}</span><LocationLink location={customer.location}/></div>}
-          {!customerChoices.length && <p className="span-2 muted">No saved customers yet. <Link to="/customers">Add a customer from My Customers.</Link></p>}
+          {!customerChoices.length && <p className="span-2 muted">No saved customers yet. {access.customers && <Link to="/customers">Add a customer from My Customers.</Link>}</p>}
         </div>
       </section>
       <section className="panel">
-        <WindowFields windows={windows} setWindows={setWindows}/>
+        <WindowFields photo={photo} ranges={ranges} windows={windows} setWindows={setWindows} version={version}/>
       </section>
-      <section className="panel form-grid">
+      {access.leads && access.orders && <section className="panel form-grid">
         <label>Token Amount Received (₹) · Optional
           <input type="number" min="0" max={totalAmount ?? undefined} disabled={totalAmount === null} step="0.01" placeholder="0.00"
             value={tokenAmount} onChange={e => setTokenAmount(e.target.value)}/>
@@ -388,17 +519,17 @@ function NewMeasurement() {
         <label>Remaining Balance (₹)
           <input readOnly value={balance === null ? "—" : balance < 0 ? "Token exceeds the estimated total" : fmt(balance, 2)}/>
         </label>
-      </section>
+      </section>}
       <section className="price-summary">
         <div className="price-summary-total"><small>ESTIMATED TOTAL</small><strong>{totalAmount === null ? "—" : "₹" + fmt(totalAmount, 2)}</strong></div>
       </section>
       {error && <div className="alert error">{error}</div>}
-      <div className="form-actions"><button type="button" className="btn outline" onClick={() => { setCustomer({ name: "", phone: "", address: "", visitDate: new Date().toISOString().slice(0,10), remarks: "" }); setSelectedCustomerId(""); setTokenAmount(""); setWindows([{ label: "Window 1", widthInches: "", heightInches: "", quantity: 1 }]); }}>Clear Form</button><button className="btn primary" disabled={busy}><Check size={18}/>{busy ? "Saving..." : "Submit Measurement Sheet"}</button></div>
+      <div className="form-actions"><button type="button" className="btn outline" disabled={busy || photo.pending} onClick={() => { setCustomer({ name: "", phone: "", address: "", visitDate: new Date().toISOString().slice(0,10), remarks: "" }); photo.clear(); setSelectedCustomerId(""); setTokenAmount(""); setWindows([{ label: "Window 1", widthInches: "", heightInches: "", quantity: 1 }]); }}>Clear Form</button><button className="btn primary" disabled={busy || photo.pending}><Check size={18}/>{busy ? "Saving..." : "Submit Measurement Sheet"}</button></div>
     </form>
   </>;
 }
 
-function Leads() {
+function Leads({ access }) {
   const navigate = useNavigate();
   const [leads, setLeads] = useState([]);
   const [error, setError] = useState("");
@@ -426,8 +557,8 @@ function Leads() {
     <section className="panel">
       <div className="toolbar"><div><h2>Customer Leads</h2><small>{leads.length} leads</small></div></div>
       {error && <div className="alert error">{error}</div>}
-      {!leads.length ? <Empty text="No leads yet. Submit a measurement sheet to add a customer lead."/> : 
-        <SalesTable kind="leads" records={leads} setRecords={setLeads} estimate={sheetAmount}
+      {!leads.length ? <Empty text={access.measurements ? "No leads yet. Submit a measurement sheet to add a customer lead." : "No leads yet."}/> :
+        <SalesTable access={access} kind="leads" records={leads} setRecords={setLeads} estimate={sheetAmount}
           onAction={item => { setSelectedLead(item); setTokenAmount(String(item.tokenAmount || "")); setError(""); }}/> }
     </section>
     {selectedLead && <div className="customer-modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !busy) setSelectedLead(null); }}>
@@ -444,7 +575,7 @@ function Leads() {
   </>;
 }
 
-function Orders() {
+function Orders({ access }) {
   const { state } = useLocation();
   const [orders, setOrders] = useState([]);
   const [error, setError] = useState("");
@@ -477,8 +608,8 @@ function Orders() {
     <section className="panel">
       <div className="toolbar"><div><h2>Confirmed Orders</h2><small>{orders.length} orders</small></div></div>
       {error && <div className="alert error">{error}</div>}
-      {!orders.length ? <Empty text="No confirmed orders yet. Confirm a customer from the Leads page."/> : 
-        <SalesTable kind="orders" records={orders} setRecords={setOrders} estimate={sheetAmount}
+      {!orders.length ? <Empty text={access.leads ? "No confirmed orders yet. Confirm a customer from the Leads page." : "No confirmed orders yet."}/> :
+        <SalesTable access={access} kind="orders" records={orders} setRecords={setOrders} estimate={sheetAmount}
           onAction={item => { setSelectedOrder(item); setPaymentAmount(""); setPaymentMethod("cash"); setError(""); }}/> }
     </section>
     {selectedOrder && <div className="customer-modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !savingPayment) setSelectedOrder(null); }}>
@@ -495,7 +626,7 @@ function Orders() {
   </>;
 }
 
-function CustomerDetails() {
+function CustomerDetails({ access }) {
   const { id } = useParams();
   const { state } = useLocation();
   const [history, setHistory] = useState(null);
@@ -505,7 +636,7 @@ function CustomerDetails() {
     let active = true;
     setHistory(null);
     setError("");
-    Promise.all(["customers", "measurements", "leads", "orders"].map(path => api.get("/" + path)))
+    Promise.all(["customers", "measurements", "leads", "orders"].map(path => access[path] ? api.get("/" + path) : { data: { [path === "measurements" ? "sheets" : path]: [] } }))
       .then(([customers, measurements, leads, orders]) => {
         if (!active) return;
         // A customer removed from My Customers can still have active sales.
@@ -533,7 +664,7 @@ function CustomerDetails() {
   if (error) return <>{back}<div className="alert error">{error}</div></>;
   if (!history) return <div className="panel">Loading customer details…</div>;
   const { customer, visits, leads, orders } = history;
-  const sheets = activeMeasurements(history.sheets, leads, orders);
+  const sheets = access.leads && access.orders ? activeMeasurements(history.sheets, leads, orders) : history.sheets;
   const total = field => orders.reduce((sum, order) => sum + Math.round(order[field] * 100), 0) / 100;
   const balance = total("balanceAmount");
   const leadBySheet = new Map(leads.map(lead => [lead.measurementSheet?._id, lead]));
@@ -551,12 +682,12 @@ function CustomerDetails() {
         {visits.length > 1 && <span>{visit.address}</span>}<LocationLink location={visit.location}/>{visit.remarks && <span>Remarks: {visit.remarks}</span>}
       </div>)}
       <div className="customer-summary">
-        <span>Measurements <b>{sheets.length}</b></span>
-        <span>Pending leads <b>{leads.filter(l => l.status === "pending").length}</b></span>
-        <span>Confirmed orders <b>{orders.length}</b></span>
+        {access.measurements && <span>Measurements <b>{sheets.length}</b></span>}
+        {access.leads && <span>Pending leads <b>{leads.filter(l => l.status === "pending").length}</b></span>}
+        {access.orders && <><span>Confirmed orders <b>{orders.length}</b></span>
         <span>Order total <b>₹{fmt(total("totalAmount"), 2)}</b></span>
         <span>Paid on orders <b>₹{fmt(total("totalAmount") - balance, 2)}</b></span>
-        <span>Balance due <b className="red-text">₹{fmt(balance, 2)}</b></span>
+        <span>Balance due <b className="red-text">₹{fmt(balance, 2)}</b></span></>}
       </div>
     </section>
     {!sheets.length && <section className="panel">No measurements linked to pending leads or confirmed orders.</section>}
@@ -595,13 +726,17 @@ function CustomerDetails() {
 }
 
 function MeasurementEditor({ sheet, order, cancel, onSaved }) {
-  const [windows, setWindows] = useState(sheet.windows);
+  const photo = useMeasurementImage(sheet);
+  const [draft, setWindows] = useState(sheet.windows);
+  const { prices, ranges, status } = usePrices(sheet.pricingVersion === MESH_PRICING);
+  const windows = pricedWindows(draft, prices, ranges, sheet.windows);
   const [notes, setNotes] = useState(sheet.notes || "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const rate = sheet.ratePerSqFt ?? PRICE_PER_SQ_FT;
   const area = windows.reduce((sum, w) => sum + toMeters(w.widthInches) * toMeters(w.heightInches) * Number(w.quantity || 1), 0);
   const version = sheet.pricingVersion ?? "legacy";
+  if (status) return status;
   const estimate = rate ? Math.round(toSquareFeet(area) * rate * 100) / 100 : totalCost(windows, version);
   async function save(e) {
     e.preventDefault();
@@ -609,7 +744,11 @@ function MeasurementEditor({ sheet, order, cancel, onSaved }) {
     setBusy(true);
     setError("");
     try {
-      const { data } = await api.put("/measurements/" + sheet._id, { windows, notes });
+      if (estimate === null) {
+        setBusy(false);
+        return setError("Select a priced combination for every window.");
+      }
+      const { data } = await api.put("/measurements/" + sheet._id, { windows, notes, image: photo.image });
       onSaved(data.sheet);
     } catch (e) {
       setError(e.response?.data?.message || "Could not update measurement. Please try again.");
@@ -618,7 +757,7 @@ function MeasurementEditor({ sheet, order, cancel, onSaved }) {
   }
   return <form className="measurement-form measurement-editor" onSubmit={save}>
     <fieldset disabled={busy}>
-      <WindowFields windows={windows} setWindows={setWindows} rate={rate} version={version} editing/>
+      <WindowFields photo={photo} ranges={ranges} windows={windows} setWindows={setWindows} rate={rate} version={version} editing/>
       <label className="notes-label">Notes<textarea maxLength={1000} rows={2} value={notes} onChange={e => setNotes(e.target.value)}/></label>
       <div className="detail-total">
         <div>Updated estimate <strong>{estimate === null ? "—" : "₹" + fmt(estimate, 2)}</strong></div>
@@ -627,7 +766,7 @@ function MeasurementEditor({ sheet, order, cancel, onSaved }) {
       {error && <div className="alert error" role="alert">{error}</div>}
       <div className="form-actions">
         <button className="btn outline" type="button" onClick={cancel}>Cancel</button>
-        <button className="btn primary">{busy ? "Saving..." : "Save Changes"}</button>
+        <button className="btn primary" disabled={photo.pending}>{busy ? "Saving..." : "Save Changes"}</button>
       </div>
     </fieldset>
   </form>;
@@ -645,7 +784,7 @@ function CustomerSale({ lead, order }) {
   </div>;
 }
 
-function MeasurementDetail() {
+function MeasurementDetail({ access }) {
   const { id } = useParams();
   const [sheet, setSheet] = useState(null);
   const [error, setError] = useState("");
@@ -655,8 +794,8 @@ function MeasurementDetail() {
   return <>
     <PageTitle icon={Ruler} title="Measurement Details"/>
     <section className="panel detail-panel">
-      <div className="detail-top"><div><span className="eyebrow">CUSTOMER</span><h2>{sheet.customer.name}</h2><p>{sheet.customer.phone} · {sheet.customer.address}</p><LocationLink location={sheet.customer.location}/></div><button className="btn outline" onClick={() => window.print()}><ArrowDownToLine size={17}/> Print</button></div>
-      <div className="detail-meta"><span>Visit: {dateOnly(sheet.customer.visitDate)}</span><span>Submitted: {dateOnly(sheet.createdAt)}</span></div>
+      <div className="detail-top"><div><span className="eyebrow">CUSTOMER</span><h2>{sheet.customer.name}</h2>{access.customers && <p>{sheet.customer.phone} · {sheet.customer.address}</p>}<LocationLink location={sheet.customer.location}/></div><button className="btn outline" onClick={() => window.print()}><ArrowDownToLine size={17}/> Print</button></div>
+      <div className="detail-meta">{access.customers && <span>Visit: {dateOnly(sheet.customer.visitDate)}</span>}<span>Submitted: {dateOnly(sheet.createdAt)}</span></div>
       <WindowDetails sheet={sheet}/>
     </section>
   </>;
@@ -664,8 +803,9 @@ function MeasurementDetail() {
 
 function WindowDetails({ sheet }) {
   return <>
+      <SavedImage key={sheet._id} sheet={sheet}/>
       <ScrollableTable><table><thead><tr><th>Window</th><th>Width (in)</th><th>Height (in)</th><th>Width (m)</th><th>Height (m)</th><th>Qty</th><th>Area (m²)</th></tr></thead><tbody>
-        {sheet.windows.map((w,i) => { const areaSqM = toMeters(w.widthInches) * toMeters(w.heightInches) * w.quantity; return <tr key={w._id}><td>{w.label || `Window ${i+1}`}{[w.boxType, w.doorType].filter(Boolean).map(value => <div key={value} className="muted">{value}</div>)}</td><td>{w.widthInches}</td><td>{w.heightInches}</td><td>{fmt(toMeters(w.widthInches))}</td><td>{fmt(toMeters(w.heightInches))}</td><td>{w.quantity}</td><td>{fmt(areaSqM)} m²<br/>{fmt(toSquareFeet(areaSqM))} ft²</td></tr>; })}
+        {sheet.windows.map((w,i) => { const areaSqM = toMeters(w.widthInches) * toMeters(w.heightInches) * w.quantity; return <tr key={w._id}><td>{w.label || `Window ${i+1}`}{[w.meshType, w.boxType, w.doorType, w.priceCode && "Code " + w.priceCode, w.fixedSqFt && w.fixedSqFt + " ft² × ₹" + fmt(w.rangeRate, 2), w.unitPrice && "Total price " + money.format(quoteWindow(w, MESH_PRICING).cost)].filter(Boolean).map(value => <div key={value} className="muted">{value}</div>)}</td><td>{w.widthInches}</td><td>{w.heightInches}</td><td>{fmt(toMeters(w.widthInches))}</td><td>{fmt(toMeters(w.heightInches))}</td><td>{w.quantity}</td><td>{fmt(areaSqM)} m²<br/>{fmt(toSquareFeet(areaSqM))} ft²</td></tr>; })}
       </tbody></table></ScrollableTable>
       <div className="detail-total">Total Area: <strong>{fmt(sheet.totalAreaSqM)} m² / {fmt(toSquareFeet(sheet.totalAreaSqM))} ft²</strong><div>Estimated Total: <strong>₹{fmt(sheetAmount(sheet), 2)}</strong></div>{sheet.ratePerSqFt !== 0 && <small>Rate: ₹{sheet.ratePerSqFt ?? PRICE_PER_SQ_FT} per ft²</small>}</div>
       {sheet.notes && <p className="muted">Notes: {sheet.notes}</p>}

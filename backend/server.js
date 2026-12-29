@@ -4,6 +4,7 @@ const mongoose = require("mongoose");
 const cors = require("cors");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
+const SalesPerson = require("./src/models/SalesPerson");
 
 const authRoutes = require("./src/routes/authRoutes");
 const customerRoutes = require("./src/routes/customerRoutes");
@@ -15,8 +16,10 @@ const app = express();
 app.use(helmet());
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173" }));
 app.use(express.json({ limit: "1mb" }));
-app.use("/api/auth", rateLimit({ windowMs: 15 * 60 * 1000, max: 40 }));
+app.use(["/api/auth/login", "/api/auth/register", "/api/auth/password"], rateLimit({ windowMs: 15 * 60 * 1000, max: 40 }));
 app.use("/api/auth", authRoutes);
+app.use("/api/users", require("./src/routes/userRoutes"));
+app.use("/api/pricing", require("./src/routes/pricingRoutes"));
 app.use("/api/customers", customerRoutes);
 app.use("/api/measurements", measurementRoutes);
 app.use("/api/leads", leadRoutes);
@@ -40,13 +43,23 @@ async function start() {
     console.log("PostgreSQL connected and migrations applied");
   } else {
     await mongoose.connect(process.env.MONGO_URI);
+    const migratedPasswords = await SalesPerson.migrateLegacyPasswords();
+    if (migratedPasswords) console.log(`Migrated ${migratedPasswords} legacy password record(s).`);
     console.log("MongoDB connected");
   }
-  app.listen(PORT, () => console.log(`Peterson API running on http://localhost:${PORT}`));
+  await new Promise((resolve, reject) => {
+    const server = app.listen(PORT, resolve);
+    server.once("error", reject);
+  });
+  console.log(`Peterson API running on http://localhost:${PORT}`);
 }
 if (require.main === module) {
   start().catch((error) => {
-    console.error("Startup failed:", error.message);
+    if (error.code === "EADDRINUSE") {
+      console.error(`Port ${PORT} is already in use. If Peterson is running, stop the previous backend with Ctrl+C before restarting it.`);
+    } else {
+      console.error("Startup failed:", error.message);
+    }
     process.exit(1);
   });
 }

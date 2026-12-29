@@ -1,0 +1,79 @@
+.window-result .window-area{white-space:normal;overflow-wrap:anywhere}
+.range-panel{container-type:inline-size}
+.range-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.pricing .bulk-ranges{width:min(840px,94vw);max-height:90dvh;border:0;border-radius:16px;padding:22px;color:inherit;margin:auto;overflow:auto}
+.bulk-ranges::backdrop{background:#10182880}
+.range-editor{--pad:clamp(14px,3vw,24px);container-type:inline-size;width:min(620px,94vw);max-height:92dvh;overflow:hidden;margin:auto;border:0;border-radius:16px;padding:0;background:white;color:inherit;box-shadow:0 20px 70px #10182836}
+.range-editor[open],.range-editor form{display:flex;flex-direction:column;min-height:0}
+.range-editor::backdrop{background:#10182885}
+.range-editor .range-heading{flex:none;flex-wrap:nowrap;padding:12px var(--pad);border-bottom:1px solid var(--line)}
+.range-editor .range-heading h2{margin:0;outline:none}
+.range-editor .range-heading .icon-button{width:38px;height:38px;border-radius:10px;background:#f2f4f7}
+.range-editor .range-heading .icon-button:hover{background:#ffe9e9;color:#b91c1c}
+.range-editor .icon-button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.range-editor-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:var(--pad);container-type:inline-size}
+.range-editor .range-fields{gap:14px}
+.range-editor footer{flex:none;border-top:1px solid var(--line);padding:12px var(--pad);background:#fff}
+.range-editor .range-actions{justify-content:flex-end}
+.range-editor footer .alert{margin:0 0 10px;max-height:16dvh;overflow:auto}
+body:has(.range-editor[open]){overflow:hidden}
+.bulk-ranges label,.bulk-ranges .range-actions{margin-top:18px}
+.bulk-ranges input[type=file]{height:auto;padding:10px}
+.bulk-preview{max-height:36vh;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.bulk-preview th{position:sticky;top:0}
+.bulk-preview small{display:block;margin-top:5px;color:#596579;font-size:12px}
+.pricing .range-fields{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+@media screen and (min-width:1051px) and (pointer:fine){
+  .pricing .range-fields :is(input,select,.btn){height:36px;border-radius:7px}
+  .pricing .range-fields .btn{padding:0 14px;font-size:14px}
+  .pricing .range-fields label{gap:5px}
+  .range-fields .range-limit output{padding:7px 10px}
+  .range-fields>output strong{font-size:18px;padding:5px 0}
+}
+@container(min-width:421px){.range-fields>label:first-child{grid-column:span 2}}
+@container(min-width:851px){
+  .pricing .range-fields{grid-template-columns:repeat(12,minmax(0,1fr))}
+  .range-fields>label:nth-child(-n+3){grid-column:span 4}
+  .range-fields .range-limit{grid-column:span 6}
+  .range-fields>label:last-of-type{grid-column:span 3}
+  .range-fields>output{grid-column:span 6}
+  .range-fields>.range-actions{grid-column:span 3}
+}
+.range-fields output{font-size:13px;color:#596579;overflow-wrap:anywhere}
+.range-fields output strong{display:block;font-size:20px;color:#17202b;padding:7px 0}
+.range-limit{display:grid;grid-column:span 2;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 12px}
+.range-limit output,.sales-range{background:#f6f8fa;border-radius:9px;padding:10px 12px}
+.range-limit output{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.range-limit b,.sales-range b{color:#17202b;font-size:14px}
+.sales-range{flex:1 0 100%;min-width:0;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px;align-items:center;white-space:normal}
+.sales-range output{display:grid;min-width:0;gap:6px;font-size:13px;color:#596579;overflow-wrap:anywhere}
+.sales-range strong{color:#17202b;font-size:20px}
+@media(max-width:1050px){.sales-range{grid-template-columns:1fr 1fr}}
+@media(max-width:480px){.sales-range{grid-template-columns:minmax(0,1fr)}}
+.range-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.range-fields .range-actions{grid-column-end:-1}
+.range-panel h3{margin:26px 0 10px;font-size:17px}
+.range-table small{display:block;color:#596579;font-size:12px;margin-top:4px}
+.range-table .range-actions{flex-wrap:nowrap}
+.range-table td:first-child{overflow-wrap:anywhere}
+@media screen and (min-width:1051px){
+  .range-table{min-width:980px}
+  .range-table :is(th,td):nth-last-child(-n+2){text-align:right}
+  .range-table td:nth-child(n+5)>div{white-space:nowrap}
+  .range-table .delete-dialog{white-space:normal;text-align:left}
+}
+@container(max-width:850px){
+  .pricing .range-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .range-fields .range-actions{grid-column:1/-1}
+}
+@container(max-width:420px){
+  .pricing .range-fields{grid-template-columns:minmax(0,1fr)}
+  .range-limit{grid-column:1/-1;column-gap:10px}
+  .range-actions{justify-content:flex-start}
+}
+.pricing p{font-size:14px;color:#596579;margin:10px 0 18px}
+.pricing fieldset{min-width:0;border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:14px;align-items:end}
+.pricing label{display:grid;min-width:0;gap:7px;font-size:13px;font-weight:600}
+.pricing input:focus,.pricing select:focus{outline:3px solid #dc262615;border-color:#cc4343}
+.pricing :is(input,select){width:100%;min-width:0;height:44px;background:white;border:1px solid #dce1e8;border-radius:9px;padding:0 10px;font:inherit;color:inherit}
+.pricing .btn{height:44px}

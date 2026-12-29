@@ -5,7 +5,7 @@ const mongoose = require("mongoose");
 const postalAddresses = require("../utils/postalAddresses");
 const { placeSearch, directorySearch } = require("../utils/placeSearch");
 
-router.use(auth);
+router.use(auth, auth.requireModule("customers"));
 
 router.post("/address-suggestions", require("express-rate-limit")({
   windowMs: 60000, max: 60, keyGenerator: req => String(req.salesPerson._id)

@@ -20,7 +20,7 @@ function RecordAction({ kind, item, onAction }) {
   </button>;
 }
 
-export default function SalesTable({ kind, records, setRecords, onAction, estimate }) {
+export default function SalesTable({ access, kind, records, setRecords, onAction, estimate }) {
   const orders = kind === "orders";
   const groups = useMemo(() => groupCustomers(records), [records]);
   const [selection, setSelection] = useState(null);
@@ -70,16 +70,16 @@ export default function SalesTable({ kind, records, setRecords, onAction, estima
           <td><span className={"status-pill " + (orders ? (due ? first.paymentStatus === "token-paid" ? "token-paid" : "part-paid" : "paid") : pending ? "pending" : "converted")}>{status}</span></td>
           <td>{date(first.createdAt)}</td>
           <td><div className="sales-actions">
-            {first.customer?._id && <Link className="btn small outline" to={"/customers/" + first.customer._id} state={{ from: kind }}>
+            {access.customers && first.customer?._id && <Link className="btn small outline" to={"/customers/" + first.customer._id} state={{ from: kind }}>
               <Eye size={15}/> View Details
             </Link>}
-            {items.length === 1 ? <RecordAction kind={kind} item={first} onAction={act}/> :
+            {access.orders && (items.length === 1 ? <RecordAction kind={kind} item={first} onAction={act}/> :
               (orders ? due > 0 : pending > 0) && <button className="btn small primary" onClick={() => open()}>
                 {orders ? "Collect Payment" : "Confirm & Order"}
-              </button>}
-            <EditCustomerButton customers={items.map(item => item.customer)} onSaved={updated => {
+              </button>)}
+            {access.customers && <EditCustomerButton customers={items.map(item => item.customer)} onSaved={updated => {
               setRecords(current => current.map(row => row.customer?._id === updated._id ? { ...row, customer: updated } : row));
-            }}/>
+            }}/> }
             {items.length === 1 ? deleteButton(first) : <button type="button" className="btn small outline danger-text row-icon"
               title={orders ? "Delete order" : "Delete lead"} aria-label={`Delete ${orders ? "order" : "lead"} for ${first.customer?.name || "customer"}`}
               onClick={() => open(true)}><Trash2 size={16} aria-hidden="true"/></button>}

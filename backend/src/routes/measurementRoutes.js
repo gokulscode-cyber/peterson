@@ -4,6 +4,8 @@ const archiveRecord = require("../utils/archiveRecord");
 const auth = require("../middleware/auth");
 const Customer = require("../models/Customer");
 const MeasurementSheet = require("../models/MeasurementSheet");
+const MeshPrice = require("../models/MeshPrice");
+const RangeCatalog = require("../models/RangeCatalog");
 const Lead = require("../models/Lead");
 const { calculateArea } = require("../utils/measurement");
 const { createOrder } = require("../utils/createOrder");
@@ -13,10 +15,11 @@ const pricing = import("../../../shared/pricing.mjs");
 
 const invalidWindows = "Add at least one window with positive dimensions and a whole quantity from 1 to 1000.";
 
-async function priceWindows(windows, ratePerSqFt = 0, version) {
+async function priceWindows(windows, ratePerSqFt = 0, version, original = []) {
   if (!Array.isArray(windows) || !windows.length || windows.some(w => !w)) return null;
   const cleanWindows = windows.map((w, index) => ({
     label: String(w.label || `Window ${index + 1}`).trim().slice(0, 60),
+    meshType: w.meshType ?? "",
     boxType: w.boxType ?? "",
     doorType: w.doorType ?? "",
     widthInches: Number(w.widthInches),
@@ -36,8 +39,31 @@ async function priceWindows(windows, ratePerSqFt = 0, version) {
 
   const totalAreaSqM = calculateArea(cleanWindows);
   const totalAreaSqFt = totalAreaSqM * SQUARE_FEET_PER_SQUARE_METER;
-  const { DOOR_PRICING, totalCost, quoteWindow } = await pricing;
-  const pricingVersion = version ?? DOOR_PRICING;
+  const { DOOR_PRICING, MESH_PRICING, meshes, retiredMesh, activePrices, resolvePrice, totalCost, quoteWindow } = await pricing;
+  const previous = new Map(original.map(w => [String(w._id), w]));
+  if (cleanWindows.some((w, i) => w.meshType !== "" && !meshes.includes(w.meshType) &&
+      !(retiredMesh(w.meshType) && previous.get(windows[i]._id)?.meshType === w.meshType))) {
+    throw Object.assign(new Error("Choose a window type from the list."), { status: 400 });
+  }
+  const [rows, ranges] = !version || version === MESH_PRICING
+    ? await Promise.all([MeshPrice.find().lean(), RangeCatalog.readRanges()]) : [[], []];
+  const prices = activePrices(Object.fromEntries(rows.map(row => [row._id, row.price])));
+  const pricingVersion = version ?? (Object.keys(prices).length || ranges.length ? MESH_PRICING : DOOR_PRICING);
+  if (!version && pricingVersion === DOOR_PRICING && windows.some(w => w.unitPrice != null || w.priceCode)) {
+    throw Object.assign(new Error("Pricing changed. Refresh and review the new estimate."), { status: 409 });
+  }
+  if (pricingVersion === MESH_PRICING) {
+    cleanWindows.forEach((w, index) => {
+      const input = windows[index];
+      const old = previous.get(input._id);
+      previous.delete(input._id);
+      Object.assign(w, resolvePrice(w, prices, ranges, old));
+      if (!w.unitPrice || input.unitPrice !== w.unitPrice || input.priceCode !== w.priceCode ||
+          input.fixedSqFt !== w.fixedSqFt || input.rangeRate !== w.rangeRate) {
+        throw Object.assign(new Error("Pricing is missing or changed. Refresh and select a priced combination."), { status: 409 });
+      }
+    });
+  }
   const totalAmount = ratePerSqFt
     ? Math.round(totalAreaSqFt * ratePerSqFt * 100) / 100
     : totalCost(cleanWindows, pricingVersion);
@@ -52,22 +78,53 @@ async function priceWindows(windows, ratePerSqFt = 0, version) {
   return { windows: cleanWindows, totalAreaSqM, totalAreaSqFt, ratePerSqFt, totalAmount, pricingVersion };
 }
 
-router.use(auth);
+router.use(auth, auth.requireModule("measurements"));
 
 router.get("/", async (req, res, next) => {
   try {
     const sheets = await MeasurementSheet.find({ salesPerson: req.salesPerson._id, deletedAt: null })
-      .populate("customer", "name phone address location")
+      .populate("customer", req.salesPerson.permissions.customers ? "name phone address location" : "name")
       .sort({ createdAt: -1 });
     res.json({ sheets });
   } catch (error) { next(error); }
 });
 
+// Measurement entry only needs a name and ID when customer management is disabled.
+router.get("/choices", async (req, res, next) => {
+  try {
+    const customers = await Customer.find({ salesPerson: req.salesPerson._id, deletedAt: null }).select("name").sort({ name: 1 });
+    res.json({ customers });
+  } catch (error) { next(error); }
+});
+
+router.get("/:id/image", async (req, res, next) => {
+  try {
+    if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.status(400).json({ message: "Invalid measurement ID." });
+    const sheet = await MeasurementSheet.findOne({
+      _id: req.params.id, salesPerson: req.salesPerson._id, deletedAt: null
+    }).select("image");
+    if (!sheet?.image) return res.status(404).json({ message: "Measurement image not found." });
+    res.set("Cache-Control", "private, no-store").json({ image: sheet.image });
+  } catch (error) { next(error); }
+});
+
+function imageFields(image) {
+  if (image === undefined) return {};
+  if (image === null) return { image: null, hasImage: false };
+  const prefix = "data:image/jpeg;base64,";
+  if (typeof image !== "string" || image.length > 800000 || !image.startsWith(prefix)) return null;
+  const data = image.slice(prefix.length);
+  const bytes = Buffer.from(data, "base64");
+  if (bytes.length < 32 || bytes.toString("base64") !== data ||
+      bytes.readUIntBE(0, 3) !== 0xffd8ff || bytes.readUInt16BE(bytes.length - 2) !== 0xffd9) return null;
+  return { image, hasImage: true };
+}
+
 router.get("/:id", async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: "Invalid measurement ID." });
     const sheet = await MeasurementSheet.findOne({ _id: req.params.id, salesPerson: req.salesPerson._id, deletedAt: null })
-      .populate("customer", "name phone address location visitDate remarks");
+      .populate("customer", req.salesPerson.permissions.customers ? "name phone address location visitDate remarks" : "name");
     if (!sheet) return res.status(404).json({ message: "Measurement sheet not found." });
     res.json({ sheet });
   } catch (error) { next(error); }
@@ -76,6 +133,12 @@ router.get("/:id", async (req, res, next) => {
 router.post("/", async (req, res, next) => {
   try {
     const { customerId, windows, notes, tokenAmount = 0 } = req.body;
+    const photo = imageFields(req.body.image);
+    if (!photo) return res.status(400).json({ message: "Invalid or oversized measurement image." });
+    const { leads, orders } = req.salesPerson.permissions;
+    if (tokenAmount !== 0 && (!leads || !orders)) {
+      return res.status(403).json({ message: "Collecting a token requires Leads and Orders access." });
+    }
     if (!mongoose.isValidObjectId(customerId)) return res.status(400).json({ message: "Select a valid customer." });
     if (!Array.isArray(windows) || windows.length === 0) return res.status(400).json({ message: "Add at least one window." });
     const customer = await Customer.findOne({ _id: customerId, salesPerson: req.salesPerson._id, deletedAt: null });
@@ -89,8 +152,9 @@ router.post("/", async (req, res, next) => {
     if (tokenAmount > measurement.totalAmount) return res.status(400).json({ message: "Token amount cannot exceed the estimated total." });
     const sheet = await MeasurementSheet.create({
       salesPerson: req.salesPerson._id, customer: customer._id,
-      ...measurement, notes: notes || ""
+      ...measurement, ...photo, notes: notes || ""
     });
+    if (!leads) return res.status(201).json({ sheet });
     const lead = await Lead.create({
       salesPerson: req.salesPerson._id, customer: customer._id, measurementSheet: sheet._id,
       tokenAmount,
@@ -118,9 +182,11 @@ router.put("/:id", async (req, res, next) => {
     const filter = { _id: req.params.id, salesPerson: req.salesPerson._id, deletedAt: null };
     const sheet = await MeasurementSheet.findOne(filter);
     if (!sheet) return res.status(404).json({ message: "Measurement not found." });
-    const measurement = await priceWindows(req.body.windows, sheet.ratePerSqFt ?? 300, sheet.pricingVersion ?? "legacy");
+    const measurement = await priceWindows(req.body.windows, sheet.ratePerSqFt ?? 300, sheet.pricingVersion ?? "legacy", sheet.windows);
     if (!measurement) return res.status(400).json({ message: invalidWindows });
     const notes = req.body.notes ?? sheet.notes;
+    const photo = imageFields(req.body.image);
+    if (!photo) return res.status(400).json({ message: "Invalid or oversized measurement image." });
     if (typeof notes !== "string" || notes.length > 1000) return res.status(400).json({ message: "Notes must be at most 1000 characters." });
     const pending = await Lead.findOne({ salesPerson: req.salesPerson._id, measurementSheet: sheet._id, status: "pending", deletedAt: null });
     if (pending?.tokenAmount > measurement.totalAmount) {
@@ -129,7 +195,7 @@ router.put("/:id", async (req, res, next) => {
     // Confirmed orders retain their original totals, balances and payments.
     const updated = await MeasurementSheet.findOneAndUpdate(
       { ...filter, updatedAt: sheet.updatedAt },
-      { $set: { ...measurement, notes } },
+      { $set: { ...measurement, ...photo, notes } },
       { new: true, runValidators: true }
     );
     if (!updated) return res.status(409).json({ message: "This measurement changed. Refresh and try again." });

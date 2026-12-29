@@ -6,3 +6,4 @@ dist
 .local-https/
 .env.local
 *.dump
+backend/*.credential.xml

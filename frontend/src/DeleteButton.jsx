@@ -1,7 +1,7 @@
 ﻿import { useId, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 
-export default function DeleteButton({ label, name, children, onDelete }) {
+export default function DeleteButton({ label, name, children, onDelete, showText = false }) {
   const dialog = useRef(null);
   const id = useId();
   const [busy, setBusy] = useState(false);
@@ -22,9 +22,9 @@ export default function DeleteButton({ label, name, children, onDelete }) {
   }
 
   return <>
-    <button type="button" className="btn small outline danger-text row-icon" title={`Delete ${label}`} aria-label={`Delete ${label} for ${name}`}
+    <button type="button" className={"btn small outline danger-text" + (showText ? "" : " row-icon")} title={`Delete ${label}`} aria-label={`Delete ${label} for ${name}`}
       onClick={() => { setError(""); dialog.current.showModal(); }}>
-      <Trash2 size={16} aria-hidden="true"/>
+      <Trash2 size={16} aria-hidden="true"/>{showText && "Delete"}
     </button>
     <dialog ref={dialog} className="delete-dialog" aria-labelledby={id} aria-describedby={id + "-text"}
       onCancel={e => { if (busy) e.preventDefault(); }}>

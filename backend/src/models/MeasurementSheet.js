@@ -1,6 +1,11 @@
 const mongoose = require("mongoose");
 
 const windowSchema = new mongoose.Schema({
+  meshType: String,
+  unitPrice: Number,
+  priceCode: String,
+  fixedSqFt: Number,
+  rangeRate: Number,
   label: { type: String, trim: true, maxlength: 60, default: "" },
   boxType: { type: String, enum: ["", "With Box", "Without Box"] },
   doorType: { type: String, enum: ["", "Single Door", "Double Door"] },
@@ -10,6 +15,8 @@ const windowSchema = new mongoose.Schema({
 }, { _id: true });
 
 const measurementSheetSchema = new mongoose.Schema({
+  image: { type: String, select: false },
+  hasImage: { type: Boolean, default: false },
   deletedAt: { type: Date, default: null },
   salesPerson: { type: mongoose.Schema.Types.ObjectId, ref: "SalesPerson", required: true, index: true },
   customer: { type: mongoose.Schema.Types.ObjectId, ref: "Customer", required: true, index: true },

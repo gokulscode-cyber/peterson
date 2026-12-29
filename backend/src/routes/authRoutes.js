@@ -1,45 +1,93 @@
 const router = require("express").Router();
-const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
+const makeToken = require("../utils/makeToken");
 const SalesPerson = require("../models/SalesPerson");
 const auth = require("../middleware/auth");
 
-const makeToken = (person) => jwt.sign({ id: person._id }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || "7d" });
 const publicPerson = (person) => ({
-  id: person._id, fullName: person.fullName, userId: person.userId, phone: person.phone
+  id: person._id, active: person.active, permissions: person.permissions, fullName: person.fullName, userId: person.userId, phone: person.phone, protectedAdmin: person.protectedAdmin, role: person.role
+});
+
+const createAccount = require("../utils/createAccount");
+
+const registrationOpen = async () => !(await SalesPerson.exists({ protectedAdmin: true, deletedAt: null }));
+
+router.get("/registration", async (req, res, next) => {
+  try {
+    res.json({ open: await registrationOpen() });
+  } catch (error) { next(error); }
 });
 
 router.post("/register", async (req, res, next) => {
   try {
-    const { fullName, userId, phone, password } = req.body;
-    if (![fullName, userId, phone, password].every(v => typeof v === "string" && v.trim())) {
-      return res.status(400).json({ message: "All fields are required." });
+    if (!(await registrationOpen())) {
+      return res.status(403).json({ message: "Contact your Super Admin to create a login." });
     }
-    if (password.length < 8) return res.status(400).json({ message: "Password must contain at least 8 characters." });
-    const normalizedId = userId.trim().toLowerCase();
-    if (!/^[a-z0-9._@-]{3,30}$/.test(normalizedId)) {
-      return res.status(400).json({ message: "User ID must be 3–30 characters: letters, numbers, @, dot, underscore or hyphen." });
-    }
-    const exists = await SalesPerson.findOne({ userId: normalizedId });
-    if (exists) return res.status(409).json({ message: "This User ID is already registered." });
-    const passwordHash = await bcrypt.hash(password, 12);
-    const person = await SalesPerson.create({ fullName: fullName.trim(), userId: normalizedId, phone: phone.trim(), passwordHash });
-    return res.status(201).json({ token: makeToken(person), salesPerson: publicPerson(person) });
-  } catch (error) {
-    if (error.code === 11000) return res.status(409).json({ message: "This User ID is already registered." });
-    next(error);
-  }
+    const person = await createAccount(req.body, "sales");
+    res.status(201).json({ token: makeToken(person), salesPerson: publicPerson(person) });
+  } catch (error) { next(error); }
 });
 
 router.post("/login", async (req, res, next) => {
   try {
     const { userId, password } = req.body;
-    if (!userId || !password) return res.status(400).json({ message: "Enter User ID and password." });
-    const person = await SalesPerson.findOne({ userId: String(userId).trim().toLowerCase() });
-    if (!person || !(await bcrypt.compare(password, person.passwordHash))) {
+    if (!userId || typeof password !== "string" || !password) return res.status(400).json({ message: "Enter User ID and password." });
+    const person = await SalesPerson.findOne({
+      userId: String(userId).trim().toLowerCase(), deletedAt: null
+    }).select("+passwordPlain +passwordHash");
+    if (!person || !(await person.verifyPassword(password))) {
       return res.status(401).json({ message: "Invalid User ID or password." });
     }
-    res.json({ token: makeToken(person), salesPerson: publicPerson(person) });
+    if (!person.active) return res.status(403).json({ message: "Account deactivated. Contact your Super Admin." });
+    const update = { $currentDate: { lastLoginAt: true } };
+    if (!person.passwordPlain) {
+      update.$set = { passwordPlain: password };
+      update.$unset = { passwordHash: "" };
+    }
+    const signedIn = await SalesPerson.findOneAndUpdate(
+      { _id: person._id, ...person.passwordFilter(), active: { $ne: false } },
+      update,
+      { new: true }
+    );
+    if (!signedIn) return res.status(403).json({ message: "Account unavailable. Contact your Super Admin." });
+    res.json({ token: makeToken(signedIn), salesPerson: publicPerson(signedIn) });
+  } catch (error) { next(error); }
+});
+
+router.post("/logout", auth, async (req, res, next) => {
+  try {
+    await SalesPerson.updateOne(
+      { _id: req.salesPerson._id, deletedAt: null },
+      { $currentDate: { lastLogoutAt: true } }
+    );
+    res.status(204).end();
+  } catch (error) { next(error); }
+});
+
+router.post("/password", auth, async (req, res, next) => {
+  try {
+    const { _id, role, protectedAdmin } = req.salesPerson;
+    if (role !== "admin" || !protectedAdmin) return res.status(403).json({ message: "Super Admin required." });
+    const { currentPassword, newPassword } = req.body || {};
+    if (typeof currentPassword !== "string" || !currentPassword) {
+      return res.status(400).json({ message: "Enter your current password." });
+    }
+    if (typeof newPassword !== "string" || !newPassword.trim() || newPassword.length < 5 || newPassword.length > 20) {
+      return res.status(400).json({ message: "New password must contain 5 to 20 characters." });
+    }
+    const person = await SalesPerson.findById(_id).select("+passwordPlain +passwordHash sessionVersion");
+    if (!person || person.sessionVersion !== req.salesPerson.sessionVersion) {
+      return res.status(401).json({ message: "Please sign in again." });
+    }
+    if (!(await person.verifyPassword(currentPassword))) {
+      return res.status(400).json({ message: "Current password is incorrect." });
+    }
+    if (currentPassword === newPassword) return res.status(400).json({ message: "Choose a different new password." });
+    const updated = await SalesPerson.changePassword(
+      { _id, role, protectedAdmin, active: { $ne: false }, ...person.passwordFilter() },
+      newPassword
+    );
+    if (!updated) return res.status(409).json({ message: "Account changed. Please sign in again." });
+    res.json({ token: makeToken(updated), salesPerson: publicPerson(updated) });
   } catch (error) { next(error); }
 });
 

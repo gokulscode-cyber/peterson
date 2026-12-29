@@ -4,7 +4,7 @@ const Lead = require("../models/Lead");
 const MeasurementSheet = require("../models/MeasurementSheet");
 const archiveRecord = require("../utils/archiveRecord");
 
-router.use(auth);
+router.use(auth, auth.requireModule("leads"));
 router.delete("/:id", archiveRecord(Lead));
 
 router.get("/", async (req, res, next) => {
@@ -20,7 +20,7 @@ router.get("/", async (req, res, next) => {
     }));
     if (missingLeads.length) await Lead.insertMany(missingLeads);
     const leads = await Lead.find({ salesPerson: req.salesPerson._id, deletedAt: null })
-      .populate("customer", "name phone address location visitDate remarks")
+      .populate("customer", req.salesPerson.permissions.customers ? "name phone address location visitDate remarks" : "name")
       .populate("tokenCollectedBy", "fullName")
       .populate("measurementSheet", "totalAreaSqM totalAreaSqFt ratePerSqFt totalAmount")
       .sort({ createdAt: -1 });

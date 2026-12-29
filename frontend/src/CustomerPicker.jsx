@@ -10,7 +10,7 @@ export default function CustomerPicker({ customers, value, onChange }) {
   const [active, setActive] = useState(0);
   const selected = customers.find(c => c._id === value);
   const search = query.trim().toLowerCase();
-  const options = customers.filter(c => c.name.toLowerCase().includes(search) || c.phone.includes(search));
+  const options = customers.filter(c => c.name.toLowerCase().includes(search) || c.phone?.includes(search));
 
   useEffect(() => {
     if (open) list.current?.children[active]?.scrollIntoView({ block: "nearest" });
@@ -49,7 +49,7 @@ export default function CustomerPicker({ customers, value, onChange }) {
         aria-expanded={open} aria-controls={id + "-list"} required
         aria-activedescendant={open && options[active] ? id + "-" + active : undefined}
         placeholder={open ? "Search by name or phone" : "Select a saved customer…"}
-        value={open ? query : selected ? selected.name + " · " + selected.phone : ""}
+        value={open ? query : selected ? [selected.name, selected.phone].filter(Boolean).join(" - ") : ""}
         onFocus={show} onClick={show} onBlur={() => setOpen(false)} onKeyDown={handleKey}
         onChange={e => { setQuery(e.target.value); setActive(0); setOpen(true); }}
         onInvalid={() => input.current.focus()}/>

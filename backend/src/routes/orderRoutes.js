@@ -7,18 +7,19 @@ const SalesOrder = require("../models/SalesOrder");
 const { createOrder } = require("../utils/createOrder");
 const archiveRecord = require("../utils/archiveRecord");
 
-router.use(auth);
+router.use(auth, auth.requireModule("orders"));
 router.delete("/:id", archiveRecord(SalesOrder));
 
 router.get("/", async (req, res, next) => {
   try {
-    const orders = await SalesOrder.find({ salesPerson: req.salesPerson._id, deletedAt: null })
-      .populate("customer", "name phone address location visitDate remarks")
-      .populate("lead", "status")
+    const query = SalesOrder.find({ salesPerson: req.salesPerson._id, deletedAt: null })
+      .populate("customer", req.salesPerson.permissions.customers ? "name phone address location visitDate remarks" : "name")
       .populate("tokenCollectedBy", "fullName userId")
       .populate("payments.collectedBy", "fullName userId")
       .sort({ createdAt: -1 });
-    res.json({ orders });
+    if (req.salesPerson.permissions.leads) query.populate("lead", "status");
+    else query.select("-lead");
+    res.json({ orders: await query });
   } catch (error) { next(error); }
 });
 
@@ -40,14 +41,14 @@ router.post("/:id/payments", async (req, res, next) => {
     order.balanceAmount = (balanceCents - amountCents) / 100;
     order.paymentStatus = order.balanceAmount === 0 ? "paid" : "part-paid";
     await order.save();
-    await order.populate("customer", "name phone address location visitDate remarks");
+    await order.populate("customer", req.salesPerson.permissions.customers ? "name phone address location visitDate remarks" : "name");
     await order.populate("tokenCollectedBy", "fullName userId");
     await order.populate("payments.collectedBy", "fullName userId");
     res.status(201).json({ order });
   } catch (error) { next(error); }
 });
 
-router.post("/", async (req, res, next) => {
+router.post("/", auth.requireModule("leads"), async (req, res, next) => {
   try {
     const { leadId, tokenAmount } = req.body;
     if (!mongoose.isValidObjectId(leadId)) return res.status(400).json({ message: "Select a valid lead." });

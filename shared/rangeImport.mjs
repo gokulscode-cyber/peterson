@@ -1,4 +1,4 @@
-import { meshes, doors, boxes, areaLimits, rangesOverlap } from "./pricing.mjs";
+import { meshes, doors, boxes, validLimits, rangeLabel, rangesOverlap } from "./pricing.mjs";
 
 export const rowLimit = 500;
 export const headers = ["Mesh Type", "Door Type", "Box Type", "Min Width (in)", "Min Height (in)",
@@ -34,10 +34,9 @@ export function reviewRows(rows, saved) {
         rule[fields[i]] = n;
       }
     }
-    const [low, high] = areaLimits(rule);
-    if (low > high) return { row, error: "Maximum area is below minimum area." };
+    if (!validLimits(rule)) return { row, error: "Maximum width and height must be at least the minimum." };
     const existing = saved.find(r => rangesOverlap(r, rule));
-    if (existing) return { row, error: "Overlaps saved range " + existing.code + "." };
+    if (existing) return { row, error: "Overlaps saved range " + rangeLabel(existing) + "." };
     const other = accepted.find(r => rangesOverlap(r.rule, rule));
     if (other) return { row, error: "Overlaps row " + other.row + ". Both endpoints are included." };
     const result = { row, rule };

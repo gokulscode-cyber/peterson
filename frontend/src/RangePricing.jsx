@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Pencil, Plus, X } from "lucide-react";
-import { meshes, doors, boxes, areaLimits } from "../../shared/pricing.mjs";
+import { meshes, doors, boxes, validLimits } from "../../shared/pricing.mjs";
 import DeleteButton from "./DeleteButton";
 import ScrollableTable from "./ScrollableTable";
 import BulkRanges from "./BulkRanges";
@@ -35,10 +35,7 @@ function RangeForm({ original, close, busy, setBusy, supportsAreaRanges, setRang
     const code = editing || "R-" + Date.now().toString(36).toUpperCase();
     const body = { meshType, doorType, boxType, code, price, dimensionUnit: "in" };
     for (const [name] of limits) body[name] = Number(draft[name]);
-    const [low, high] = areaLimits(body);
-    if (low > high) {
-      return setError("Maximum area must be at least the minimum area.");
-    }
+    if (!validLimits(body)) return setError("Maximum width and height must be at least the minimum.");
 
     if (original?.fixedSqFt && price === original.price) {
       Object.assign(body, { fixedSqFt: original.fixedSqFt, rate: original.rate });
@@ -80,7 +77,6 @@ function RangeForm({ original, close, busy, setBusy, supportsAreaRanges, setRang
   return <form onSubmit={save}>
     {editing ? <>
       <div className="range-editor-body">
-        {!original.dimensionUnit && <p role="status">This older range uses separate width and height limits. Saving it switches to square-foot matching.</p>}
         {fields}
       </div>
       <footer>
@@ -120,14 +116,14 @@ export default function RangePricing({ ranges, setRanges, hasPrices, supportsAre
 
   return <section className="panel range-panel">
     <div className="range-heading">
-      <h2>Measurement ranges (ft²)</h2>
+      <h2>Measurement ranges (inches)</h2>
       <BulkRanges ranges={ranges} disabled={busy || !supportsAreaRanges || !ranges} saved={(list, count) => {
         setRanges(list);
         setNotice("Imported " + count + (count === 1 ? " range" : " ranges") + " for all users.");
       }}/>
     </div>
-    <p>Enter width and height in inches. Any shape within the calculated square-foot range qualifies. Sales staff enter quantity when measuring.</p>
-    {!supportsAreaRanges && <p className="alert error" role="alert">Restart the backend and refresh this page to save square-foot ranges.</p>}
+    <p>Enter width and height in inches. A window gets this price when its width and its height are both within the range. The ft² is shown for information only. Sales staff enter quantity when measuring.</p>
+    {!supportsAreaRanges && <p className="alert error" role="alert">Restart the backend and refresh this page to save ranges.</p>}
     {ranges && !ranges.length && !hasPrices && <p><strong>Saving the first price switches new measurements to custom pricing.</strong> Only priced combinations can be used.</p>}
     <RangeForm {...formProps}/>
     <dialog ref={dialog} className="range-editor" aria-labelledby="edit-range-heading"
@@ -153,7 +149,7 @@ export default function RangePricing({ ranges, setRanges, hasPrices, supportsAre
             const rowNumber = index + 1;
             const rule = rangeInInches(saved);
             return <tr key={rule.code}>
-              <td><strong>{rowNumber}</strong>{!saved.dimensionUnit && <small>Separate width and height limits</small>}</td>
+              <td><strong>{rowNumber}</strong></td>
               <td>{rule.meshType}</td>
               <td>{rule.doorType || "Any"}</td>
               <td>{rule.boxType || "Any"}</td>

@@ -23,7 +23,7 @@ export async function createTemplate() {
     "The two rows above are examples. Only the Pricing sheet is imported.",
     "Enter up to " + rowLimit + " ranges below the headers on Pricing. Keep the column order unchanged.",
     "Choose a mesh from the dropdown. Leave Door Type or Box Type blank to cover any type.",
-    "Use inches for all four dimensions. The range includes both endpoints and matches by square feet.",
+    "Use inches for all four dimensions. A window matches when its width and height are both within the range, including both endpoints.",
     "Enter positive numbers with up to two decimal places. Enter prices in rupees without formulas.",
     "Each row creates a new range. Conflicting rows must be corrected before any rows are saved."
   ];

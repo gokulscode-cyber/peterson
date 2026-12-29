@@ -18,22 +18,25 @@ export function squareFeet(width, height, unit = "ft") {
   return width * height / (unit === "in" ? 144 : 1);
 }
 
-export function areaLimits(range) {
-  return [squareFeet(range.minWidth, range.minHeight, range.dimensionUnit),
-    squareFeet(range.maxWidth, range.maxHeight, range.dimensionUnit)];
+// Range limits in inches. Older ranges stored feet, sometimes without a unit.
+function sizeLimits(range) {
+  const inches = n => range.dimensionUnit === "in" ? n : Math.round(n * 1200) / 100;
+  return { minWidth: inches(range.minWidth), maxWidth: inches(range.maxWidth),
+    minHeight: inches(range.minHeight), maxHeight: inches(range.maxHeight) };
 }
 
-// Both endpoints belong to the range. Compare before rounding for display.
+export const validLimits = range => range.minWidth <= range.maxWidth && range.minHeight <= range.maxHeight;
+
+export function rangeLabel(range) {
+  const { minWidth, maxWidth, minHeight, maxHeight } = sizeLimits(range);
+  return `${minWidth} × ${minHeight} to ${maxWidth} × ${maxHeight} in`;
+}
+
+// Width and height must each fall within the range. Both endpoints are included.
 export function containsSize(range, item) {
   const width = Number(item.widthInches), height = Number(item.heightInches);
-  if (range.dimensionUnit) {
-    const [min, max] = areaLimits(range);
-    const actual = squareFeet(width, height, "in");
-    return actual >= min - 1e-9 && actual <= max + 1e-9;
-  }
-  const inches = feet => Math.round(feet * 1200) / 100;
-  return inches(range.minWidth) <= width && width <= inches(range.maxWidth) &&
-    inches(range.minHeight) <= height && height <= inches(range.maxHeight);
+  const { minWidth, maxWidth, minHeight, maxHeight } = sizeLimits(range);
+  return minWidth <= width && width <= maxWidth && minHeight <= height && height <= maxHeight;
 }
 
 const specificity = rule => Number(!!rule.doorType) + Number(!!rule.boxType);
@@ -54,12 +57,9 @@ export function matchingRange(item, ranges) {
 
 export function rangesOverlap(a, b) {
   if (a.meshType !== b.meshType || !compatible(a, b) || specificity(a) !== specificity(b)) return false;
-  if (a.dimensionUnit || b.dimensionUnit) {
-    const [lowA, highA] = areaLimits(a), [lowB, highB] = areaLimits(b);
-    return lowA <= highB + 1e-9 && lowB <= highA + 1e-9;
-  }
-  return a.minWidth <= b.maxWidth && b.minWidth <= a.maxWidth &&
-    a.minHeight <= b.maxHeight && b.minHeight <= a.maxHeight;
+  const x = sizeLimits(a), y = sizeLimits(b);
+  return x.minWidth <= y.maxWidth && y.minWidth <= x.maxWidth &&
+    x.minHeight <= y.maxHeight && y.minHeight <= x.maxHeight;
 }
 
 export function rangePrice(rule) {

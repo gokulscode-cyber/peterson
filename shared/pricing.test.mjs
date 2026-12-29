@@ -47,18 +47,22 @@ test("area previews and sales range prices use the same units and currency", () 
   }
 });
 
-test("square-foot ranges match different shapes at the same area and multiply quantity once", () => {
-  const rule = { ...door, meshType: meshes[0], code: "A1", price: 500, dimensionUnit: "in",
-    minWidth: 45, minHeight: 45, maxWidth: 48, maxHeight: 48 };
-  for (const [widthInches, heightInches] of [[45,45], [40.5,50], [72,32]]) {
-    const item = { ...door, widthInches, heightInches, meshType: meshes[0], quantity: 3 };
-    const quote = resolvePrice(item, {}, [rule]);
-    assert.equal(quote.priceCode, "A1");
-    assert.equal(totalCost([{ ...item, ...quote }], MESH_PRICING), 1500);
-  }
-  assert.ok(!containsSize(rule, { widthInches: 44.99, heightInches: 45 }));
-  assert.ok(!containsSize(rule, { widthInches: 48.01, heightInches: 48 }));
-  assert.ok(rangesOverlap(rule, { ...rule, dimensionUnit: "ft", minWidth: 4, minHeight: 4, maxWidth: 5, maxHeight: 5 }));
+test("width and height decide the price, not the area", () => {
+  const small = { meshType: meshes[0], doorType: "", boxType: "", dimensionUnit: "in", code: "A1", price: 1000,
+    minWidth: 16, minHeight: 25, maxWidth: 17, maxHeight: 30 };
+  const tall = { ...small, code: "A2", price: 2000, minHeight: 31, maxHeight: 36 };
+  assert.ok(!rangesOverlap(small, tall));
+  const cost = (widthInches, heightInches, quantity = 1) =>
+    totalCost(pricedWindows([{ meshType: meshes[0], widthInches, heightInches, quantity }], {}, [small, tall]), MESH_PRICING);
+  assert.equal(cost(16, 25), 1000);
+  assert.equal(cost(17, 30), 1000);
+  assert.equal(cost(16, 31), 2000); // Smaller area than 17 × 30, but taller.
+  assert.equal(cost(17, 36, 3), 6000);
+  assert.equal(cost(20, 20), null); // Same area as the first range, but too wide.
+  assert.equal(cost(16, 30.5), null);
+  assert.ok(rangesOverlap(small, { ...tall, minHeight: 30 }));
+  assert.ok(rangesOverlap({ ...small, minWidth: 48, maxWidth: 60, minHeight: 48, maxHeight: 60 },
+    { ...small, dimensionUnit: "ft", minWidth: 4, minHeight: 4, maxWidth: 5, maxHeight: 5 }));
 });
 
 test("a measurement must fit both inclusive dimensions of its product range", () => {

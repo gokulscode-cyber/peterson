@@ -41,7 +41,7 @@ const positive = n => Number.isFinite(n) && n > 0 && Number.isSafeInteger(Math.r
 async function changeRange(req, res, next, bulk = false) {
   if (!owner(req.salesPerson)) return res.status(403).json({ message: "Super Admin required." });
   try {
-    const { priceKey, rangesOverlap, rangePrice, areaLimits } = await pricing;
+    const { priceKey, rangesOverlap, rangePrice, rangeLabel, validLimits } = await pricing;
     const catalog = await RangeCatalog.load();
     const original = req.params.code;
     const index = catalog.ranges.findIndex(row => row.code === original);
@@ -72,9 +72,8 @@ async function changeRange(req, res, next, bulk = false) {
         return res.status(400).json({ message: "Enter positive dimensions with up to two decimal places." });
       }
       const rule = { code: code.trim().toUpperCase(), meshType, doorType, boxType, minWidth, minHeight, maxWidth, maxHeight, price, dimensionUnit };
-      const [minArea, maxArea] = areaLimits(rule);
-      if (dimensionUnit ? minArea > maxArea : minWidth > maxWidth || minHeight > maxHeight) {
-        return res.status(400).json({ message: "The maximum must be at least the minimum." });
+      if (!validLimits(rule)) {
+        return res.status(400).json({ message: "The maximum width and height must be at least the minimum." });
       }
       if (fixedSqFt !== undefined || rate !== undefined) {
         if (!positive(fixedSqFt) || !positive(rate) || !Number.isSafeInteger(Math.round(fixedSqFt * 100) * Math.round(rate * 100))) {
@@ -89,7 +88,7 @@ async function changeRange(req, res, next, bulk = false) {
       const others = catalog.ranges.filter((r, i) => i !== index);
       if (others.some(r => r.code === rule.code)) return res.status(409).json({ message: "That code is already in use." });
       const conflict = others.find(r => rangesOverlap(r, rule));
-      if (conflict) return res.status(409).json({ message: "This range overlaps " + conflict.code + ". Both endpoints are included." });
+      if (conflict) return res.status(409).json({ message: "These sizes overlap the saved range " + rangeLabel(conflict) + ". Change the width or height so no size is in both." });
       if (original) catalog.ranges.splice(index, 1, rule);
       else catalog.ranges.push(rule);
     }

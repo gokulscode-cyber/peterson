@@ -6,6 +6,7 @@ const windowSchema = new mongoose.Schema({
   priceCode: String,
   fixedSqFt: Number,
   rangeRate: Number,
+  feetCategory: Number,
   label: { type: String, trim: true, maxlength: 60, default: "" },
   boxType: { type: String, enum: ["", "With Box", "Without Box"] },
   doorType: { type: String, enum: ["", "Single Door", "Double Door"] },

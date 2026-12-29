@@ -4,7 +4,7 @@ const rule = new mongoose.Schema({
   code: String, meshType: String, doorType: String, boxType: String,
   minWidth: Number, maxWidth: Number, minHeight: Number, maxHeight: Number,
   dimensionUnit: { type: String, enum: ["in", "ft"] },
-  price: Number, fixedSqFt: Number, rate: Number
+  price: Number, feetCategory: Number, fixedSqFt: Number, rate: Number
 }, { _id: false });
 
 // A versioned catalog keeps conflicting ranges from being inserted concurrently.

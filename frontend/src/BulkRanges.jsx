@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Download, Upload, X } from "lucide-react";
+import { categoryLabel } from "../../shared/pricing.mjs";
 import { reviewRows, rowLimit } from "../../shared/rangeImport.mjs";
 import { areaLabel, money } from "./measurementDisplay.mjs";
 import api from "./api";
@@ -99,7 +100,7 @@ export default function BulkRanges({ ranges, disabled, saved }) {
             {error ? <td colSpan={3} className="danger-text">{error}</td> : <>
               <td>{rule.meshType}<small>{rule.doorType || "Any door"} · {rule.boxType || "Any box"}</small></td>
               <td>{areaLabel(rule.minWidth, rule.minHeight)}<small>{areaLabel(rule.maxWidth, rule.maxHeight)}</small></td>
-              <td><strong>{money.format(rule.price)}</strong></td>
+              <td><strong>{money.format(rule.price)}</strong><small>{categoryLabel(rule.feetCategory)}</small></td>
             </>}
           </tr>)}</tbody>
         </table></div>

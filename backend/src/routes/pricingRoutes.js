@@ -41,7 +41,7 @@ const positive = n => Number.isFinite(n) && n > 0 && Number.isSafeInteger(Math.r
 async function changeRange(req, res, next, bulk = false) {
   if (!owner(req.salesPerson)) return res.status(403).json({ message: "Super Admin required." });
   try {
-    const { priceKey, rangesOverlap, rangePrice, rangeLabel, validLimits } = await pricing;
+    const { priceKey, sameRange, rangePrice, rangeLabel, validLimits } = await pricing;
     const catalog = await RangeCatalog.load();
     const original = req.params.code;
     const index = catalog.ranges.findIndex(row => row.code === original);
@@ -60,7 +60,7 @@ async function changeRange(req, res, next, bulk = false) {
     } else if (req.method === "DELETE") {
       catalog.ranges.splice(index, 1);
     } else {
-      const { code, meshType, doorType = "", boxType = "", minWidth, minHeight, maxWidth, maxHeight, price, fixedSqFt, rate } = req.body || {};
+      const { code, meshType, doorType = "", boxType = "", minWidth, minHeight, maxWidth, maxHeight, price, feetCategory, fixedSqFt, rate } = req.body || {};
       if (typeof code !== "string" || !/^[a-z0-9][a-z0-9._-]{0,39}$/i.test(code.trim()) || !priceKey(req.body)) {
         return res.status(400).json({ message: "Select a product and enter a code of up to 40 letters, numbers, dots, underscores or hyphens." });
       }
@@ -75,6 +75,10 @@ async function changeRange(req, res, next, bulk = false) {
       if (!validLimits(rule)) {
         return res.status(400).json({ message: "The maximum width and height must be at least the minimum." });
       }
+      if (feetCategory !== undefined) {
+        if (!positive(feetCategory)) return res.status(400).json({ message: "Enter a positive feet category, such as 3 or 4." });
+        rule.feetCategory = feetCategory;
+      }
       if (fixedSqFt !== undefined || rate !== undefined) {
         if (!positive(fixedSqFt) || !positive(rate) || !Number.isSafeInteger(Math.round(fixedSqFt * 100) * Math.round(rate * 100))) {
           return res.status(400).json({ message: "Enter valid fixed square feet and rate." });
@@ -87,8 +91,9 @@ async function changeRange(req, res, next, bulk = false) {
       }
       const others = catalog.ranges.filter((r, i) => i !== index);
       if (others.some(r => r.code === rule.code)) return res.status(409).json({ message: "That code is already in use." });
-      const conflict = others.find(r => rangesOverlap(r, rule));
-      if (conflict) return res.status(409).json({ message: "These sizes overlap the saved range " + rangeLabel(conflict) + ". Change the width or height so no size is in both." });
+      if (others.some(r => sameRange(r, rule))) {
+        return res.status(409).json({ message: "The range " + rangeLabel(rule) + " is already saved for this product. Edit that range instead." });
+      }
       if (original) catalog.ranges.splice(index, 1, rule);
       else catalog.ranges.push(rule);
     }

@@ -273,7 +273,12 @@ test("pricing, ranges and measurement photos", async () => {
   assert.equal((await request("PUT", "/pricing/ranges/A1", { ...range, price: 300 })).status, 200);
   const tall = { ...range, code: "A2", minHeight: 101, maxHeight: 120, price: 900 };
   assert.equal((await request("POST", "/pricing/ranges", tall)).status, 200);
-  assert.equal((await request("POST", "/pricing/ranges", { ...tall, code: "A3", minHeight: 100 })).status, 409);
+  assert.equal((await request("POST", "/pricing/ranges", { ...tall, code: "A3" })).status, 409);
+  assert.equal((await request("POST", "/pricing/ranges", { ...tall, code: "A3", minHeight: 100, feetCategory: -1 })).status, 400);
+  const overlapping = await request("POST", "/pricing/ranges", { ...tall, code: "A3", minHeight: 100, feetCategory: 4 });
+  assert.equal(overlapping.status, 200);
+  assert.equal(overlapping.body.ranges.find(r => r.code === "A3").feetCategory, 4);
+  assert.equal((await request("DELETE", "/pricing/ranges/A3")).status, 200);
   assert.equal((await request("DELETE", "/pricing/ranges/A2")).status, 200);
   const prices = await request("GET", "/pricing");
   assert.equal(prices.body.ranges[0].price, 300);

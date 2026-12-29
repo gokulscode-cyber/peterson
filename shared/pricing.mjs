@@ -52,14 +52,32 @@ export function matchingRange(item, ranges) {
     (!rule.doorType || item.doorType) && (!rule.boxType || item.boxType));
   const best = Math.max(...direct.map(specificity));
   const matches = direct.filter(rule => specificity(rule) === best);
-  return matches.length === 1 ? matches[0] : undefined;
+  if (matches.length) return firstMatch(matches);
+  // Without a door or box choice, ranges of one product can still be ordered.
+  const products = new Set(candidates.map(priceKey));
+  return products.size === 1 ? firstMatch(candidates) : undefined;
 }
 
-export function rangesOverlap(a, b) {
-  if (a.meshType !== b.meshType || !compatible(a, b) || specificity(a) !== specificity(b)) return false;
+// Ranges may overlap. The smallest feet category wins, then the smallest range,
+// so the same measurement always gets the same price.
+function firstMatch(rules) {
+  const order = rule => {
+    const { minWidth, maxWidth, minHeight, maxHeight } = sizeLimits(rule);
+    return [rule.feetCategory || Infinity, maxWidth * maxHeight, minWidth * minHeight, rule.price];
+  };
+  return [...rules].sort((a, b) => {
+    const x = order(a), y = order(b);
+    const i = x.findIndex((n, index) => n !== y[index]);
+    return i < 0 ? (a.code < b.code ? -1 : 1) : x[i] < y[i] ? -1 : 1;
+  })[0];
+}
+
+export const categoryLabel = feet => feet > 0 ? feet + " Feet" : "";
+
+// Overlaps are allowed, but the same product and size cannot be saved twice.
+export function sameRange(a, b) {
   const x = sizeLimits(a), y = sizeLimits(b);
-  return x.minWidth <= y.maxWidth && y.minWidth <= x.maxWidth &&
-    x.minHeight <= y.maxHeight && y.minHeight <= x.maxHeight;
+  return priceKey(a) === priceKey(b) && Object.keys(x).every(key => x[key] === y[key]);
 }
 
 export function rangePrice(rule) {
@@ -73,14 +91,16 @@ export function resolvePrice(item, prices, ranges, old) {
   const unchanged = sameProduct && Number(item.widthInches) === old.widthInches &&
     Number(item.heightInches) === old.heightInches;
   if (unchanged) {
-    return { unitPrice: old.unitPrice, priceCode: old.priceCode, fixedSqFt: old.fixedSqFt, rangeRate: old.rangeRate };
+    return { unitPrice: old.unitPrice, priceCode: old.priceCode, fixedSqFt: old.fixedSqFt, rangeRate: old.rangeRate,
+      feetCategory: old.feetCategory };
   }
   const match = base && matchingRange(item, ranges);
   if (match) {
-    return { unitPrice: match.price, priceCode: match.code, fixedSqFt: match.fixedSqFt, rangeRate: match.rate };
+    return { unitPrice: match.price, priceCode: match.code, fixedSqFt: match.fixedSqFt, rangeRate: match.rate,
+      feetCategory: match.feetCategory };
   }
   return { unitPrice: unitPriceFor(item, prices, old?.priceCode ? undefined : old),
-    priceCode: undefined, fixedSqFt: undefined, rangeRate: undefined };
+    priceCode: undefined, fixedSqFt: undefined, rangeRate: undefined, feetCategory: undefined };
 }
 
 export function sizeKey(item) {

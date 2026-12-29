@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { quoteWindow, totalCost, meshes, doors, boxes, retiredMesh, MESH_PRICING } from "../../shared/pricing.mjs";
+import { categoryLabel, quoteWindow, totalCost, meshes, doors, boxes, retiredMesh, MESH_PRICING } from "../../shared/pricing.mjs";
 import { money, pricedWindows } from "./measurementDisplay.mjs";
 import Pricing, { usePrices } from "./Pricing";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -420,6 +420,7 @@ function WindowFields({ photo, windows, setWindows, rate = 0, editing = false, v
               </div>
               {hasRanges && <div className="sales-range">
                 <output aria-live="polite">Total price<strong>{totalText}</strong></output>
+                {w.feetCategory && <output aria-live="polite">Category<strong>{categoryLabel(w.feetCategory)}</strong></output>}
               </div>}
               <div className="window-result">
                 {w.fixedSqFt && <span className="window-area">Billable area <b>{w.fixedSqFt} ft² × ₹{fmt(w.rangeRate, 2)}</b></span>}
@@ -801,7 +802,7 @@ function WindowDetails({ sheet }) {
   return <>
       <SavedImage key={sheet._id} sheet={sheet}/>
       <ScrollableTable><table><thead><tr><th>Window</th><th>Width (in)</th><th>Height (in)</th><th>Width (m)</th><th>Height (m)</th><th>Qty</th></tr></thead><tbody>
-        {sheet.windows.map((w,i) => <tr key={w._id}><td>{w.label || `Window ${i+1}`}{[w.meshType, w.boxType, w.doorType, w.priceCode && "Code " + w.priceCode, w.fixedSqFt && w.fixedSqFt + " ft² × ₹" + fmt(w.rangeRate, 2), w.unitPrice && "Total price " + money.format(quoteWindow(w, MESH_PRICING).cost)].filter(Boolean).map(value => <div key={value} className="muted">{value}</div>)}</td><td>{w.widthInches}</td><td>{w.heightInches}</td><td>{fmt(toMeters(w.widthInches))}</td><td>{fmt(toMeters(w.heightInches))}</td><td>{w.quantity}</td></tr>)}
+        {sheet.windows.map((w,i) => <tr key={w._id}><td>{w.label || `Window ${i+1}`}{[w.meshType, w.boxType, w.doorType, categoryLabel(w.feetCategory), w.priceCode && "Code " + w.priceCode, w.fixedSqFt && w.fixedSqFt + " ft² × ₹" + fmt(w.rangeRate, 2), w.unitPrice && "Total price " + money.format(quoteWindow(w, MESH_PRICING).cost)].filter(Boolean).map(value => <div key={value} className="muted">{value}</div>)}</td><td>{w.widthInches}</td><td>{w.heightInches}</td><td>{fmt(toMeters(w.widthInches))}</td><td>{fmt(toMeters(w.heightInches))}</td><td>{w.quantity}</td></tr>)}
       </tbody></table></ScrollableTable>
       <div className="detail-total">Total Area: <strong>{fmt(sheet.totalAreaSqM)} m² / {fmt(toSquareFeet(sheet.totalAreaSqM))} ft²</strong><div>Estimated Total: <strong>₹{fmt(sheetAmount(sheet), 2)}</strong></div>{sheet.ratePerSqFt !== 0 && <small>Rate: ₹{sheet.ratePerSqFt ?? PRICE_PER_SQ_FT} per ft²</small>}</div>
       {sheet.notes && <p className="muted">Notes: {sheet.notes}</p>}

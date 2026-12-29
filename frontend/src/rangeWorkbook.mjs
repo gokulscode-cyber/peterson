@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import { choices, headers, rowLimit } from "../../shared/rangeImport.mjs";
+import { choices, headers, requiredColumns, rowLimit } from "../../shared/rangeImport.mjs";
 
 export async function createTemplate() {
   const book = new ExcelJS.Workbook();
@@ -7,8 +7,8 @@ export async function createTemplate() {
   const help = book.addWorksheet("Instructions");
   sheet.addRow(headers);
   help.addRow(headers);
-  help.addRow(["Window Door Type", "Single Door", "With Box", 16, 25, 17, 30, 1000]);
-  help.addRow(["Fibre Mesh", "", "", 30, 40, 36, 48, 2500]);
+  help.addRow(["Window Door Type", "Single Door", "With Box", 16, 16, 17, 25, 1000, 3]);
+  help.addRow(["Fibre Mesh", "", "", 30, 40, 36, 48, 2500, ""]);
   for (const tab of [sheet, help]) {
     tab.getRow(1).height = 28;
     tab.getRow(1).eachCell((cell, i) => {
@@ -25,10 +25,11 @@ export async function createTemplate() {
     "Choose a mesh from the dropdown. Leave Door Type or Box Type blank to cover any type.",
     "Use inches for all four dimensions. A window matches when its width and height are both within the range, including both endpoints.",
     "Enter positive numbers with up to two decimal places. Enter prices in rupees without formulas.",
-    "Each row creates a new range. Conflicting rows must be corrected before any rows are saved."
+    "Feet Category is optional, for example 3 for 3 Feet. If ranges overlap, the smaller feet category is used.",
+    "Each row creates a new range. The same product and size cannot be entered twice."
   ];
   notes.forEach((note, i) => {
-    help.mergeCells("A" + (i + 5) + ":H" + (i + 5));
+    help.mergeCells("A" + (i + 5) + ":I" + (i + 5));
     help.getCell(i + 5, 1).value = note;
     help.getRow(i + 5).height = 22;
   });
@@ -50,7 +51,11 @@ export async function readWorkbook(buffer) {
     throw new Error("Unable to open this workbook. Use an unprotected .xlsx file.");
   }
   const sheet = workbook.getWorksheet("Pricing") || workbook.worksheets[0];
-  if (!sheet || headers.some((name, i) => sheet.getCell(1, i + 1).text.trim().toLowerCase() !== name.toLowerCase())) {
+  const matches = (name, i) => {
+    const text = sheet.getCell(1, i + 1).text.trim().toLowerCase();
+    return text === name.toLowerCase() || (i >= requiredColumns && !text);
+  };
+  if (!sheet || !headers.every(matches)) {
     throw new Error("Column headers do not match. Use the downloaded Excel template.");
   }
   const rows = [];

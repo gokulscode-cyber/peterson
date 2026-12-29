@@ -35,8 +35,8 @@ body:has(.range-editor[open]){overflow:hidden}
   .pricing .range-fields{grid-template-columns:repeat(12,minmax(0,1fr))}
   .range-fields>label:nth-child(-n+3){grid-column:span 4}
   .range-fields .range-limit{grid-column:span 6}
-  .range-fields>label:last-of-type{grid-column:span 3}
-  .range-fields>output{grid-column:span 6}
+  .range-fields>label:nth-last-of-type(-n+2){grid-column:span 3}
+  .range-fields>output{grid-column:span 3}
   .range-fields>.range-actions{grid-column:span 3}
 }
 .range-fields output{font-size:13px;color:#596579;overflow-wrap:anywhere}
@@ -57,7 +57,7 @@ body:has(.range-editor[open]){overflow:hidden}
 .range-table .range-actions{flex-wrap:nowrap}
 .range-table td:first-child{overflow-wrap:anywhere}
 @media screen and (min-width:1051px){
-  .range-table{min-width:980px}
+  .range-table{min-width:1060px}
   .range-table :is(th,td):nth-last-child(-n+2){text-align:right}
   .range-table td:nth-child(n+5)>div{white-space:nowrap}
   .range-table .delete-dialog{white-space:normal;text-align:left}

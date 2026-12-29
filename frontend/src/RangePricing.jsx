@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Pencil, Plus, X } from "lucide-react";
-import { meshes, doors, boxes, validLimits } from "../../shared/pricing.mjs";
+import { meshes, doors, boxes, validLimits, categoryLabel } from "../../shared/pricing.mjs";
 import DeleteButton from "./DeleteButton";
 import ScrollableTable from "./ScrollableTable";
 import BulkRanges from "./BulkRanges";
@@ -8,7 +8,7 @@ import api from "./api";
 import { areaLabel, areaValue, money, rangeInInches } from "./measurementDisplay.mjs";
 
 const initial = { meshType: meshes[0], doorType: "", boxType: "", dimensionUnit: "in",
-  minWidth: "", minHeight: "", maxWidth: "", maxHeight: "", price: "" };
+  minWidth: "", minHeight: "", maxWidth: "", maxHeight: "", feetCategory: "", price: "" };
 const limits = [["minWidth", "Min width"], ["minHeight", "Min height"], ["maxWidth", "Max width"], ["maxHeight", "Max height"]];
 
 function RangeForm({ original, close, busy, setBusy, supportsAreaRanges, setRanges, setNotice }) {
@@ -24,8 +24,8 @@ function RangeForm({ original, close, busy, setBusy, supportsAreaRanges, setRang
       setNotice("");
     }};
   }
-  function number(name, label, placeholder) {
-    return <label key={name}>{label}<input type="number" min="0.01" step="0.01" required placeholder={placeholder} {...field(name)}/></label>;
+  function number(name, label, placeholder, required = true) {
+    return <label key={name}>{label}<input type="number" min="0.01" step="0.01" required={required} placeholder={placeholder} {...field(name)}/></label>;
   }
   async function save(event) {
     event.preventDefault();
@@ -35,6 +35,7 @@ function RangeForm({ original, close, busy, setBusy, supportsAreaRanges, setRang
     const code = editing || "R-" + Date.now().toString(36).toUpperCase();
     const body = { meshType, doorType, boxType, code, price, dimensionUnit: "in" };
     for (const [name] of limits) body[name] = Number(draft[name]);
+    if (draft.feetCategory) body.feetCategory = Number(draft.feetCategory);
     if (!validLimits(body)) return setError("Maximum width and height must be at least the minimum.");
 
     if (original?.fixedSqFt && price === original.price) {
@@ -67,6 +68,7 @@ function RangeForm({ original, close, busy, setBusy, supportsAreaRanges, setRang
             <b>{areaLabel(draft[side + "Width"], draft[side + "Height"])}</b>
           </output>
         </div>)}
+        {number("feetCategory", "Feet category (optional)", "e.g. 3", false)}
         {number("price", "Total price (₹)", "Enter amount")}
         <output>Total price<strong>{price > 0 ? money.format(price) : "—"}</strong></output>
         {!editing && <div className="range-actions">
@@ -122,7 +124,7 @@ export default function RangePricing({ ranges, setRanges, hasPrices, supportsAre
         setNotice("Imported " + count + (count === 1 ? " range" : " ranges") + " for all users.");
       }}/>
     </div>
-    <p>Enter width and height in inches. A window gets this price when its width and its height are both within the range. The ft² is shown for information only. Sales staff enter quantity when measuring.</p>
+    <p>Enter width and height in inches. A window gets this price when its width and its height are both within the range. The feet category, such as 3 Feet, is shown with the price. If ranges overlap, the smaller feet category is used. The ft² is shown for information only. Sales staff enter quantity when measuring.</p>
     {!supportsAreaRanges && <p className="alert error" role="alert">Restart the backend and refresh this page to save ranges.</p>}
     {ranges && !ranges.length && !hasPrices && <p><strong>Saving the first price switches new measurements to custom pricing.</strong> Only priced combinations can be used.</p>}
     <RangeForm {...formProps}/>
@@ -142,7 +144,7 @@ export default function RangePricing({ ranges, setRanges, hasPrices, supportsAre
       <ScrollableTable>
         <table className="range-table" aria-labelledby="saved-ranges">
           <thead><tr>
-            {["No.", "Mesh type", "Door type", "Box type", "Min size (in)", "Max size (in)", "Actual ft²", "Total price", "Actions"].map(title =>
+            {["No.", "Mesh type", "Door type", "Box type", "Min size (in)", "Max size (in)", "Actual ft²", "Category", "Total price", "Actions"].map(title =>
               <th key={title} scope="col">{title}</th>)}
           </tr></thead>
           <tbody>{ranges.map((saved, index) => {
@@ -156,6 +158,7 @@ export default function RangePricing({ ranges, setRanges, hasPrices, supportsAre
               <td><div>{rule.minWidth} × {rule.minHeight}</div></td>
               <td><div>{rule.maxWidth} × {rule.maxHeight}</div></td>
               <td>{areaValue(rule.minWidth, rule.minHeight)} – {areaValue(rule.maxWidth, rule.maxHeight)}</td>
+              <td><div>{categoryLabel(rule.feetCategory) || "—"}</div></td>
               <td><div><strong>{money.format(rule.price)}</strong>
                 {rule.fixedSqFt && <small>{rule.fixedSqFt} ft² × {money.format(rule.rate)}</small>}
               </div></td>

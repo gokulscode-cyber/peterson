@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { quoteWindow, totalCost, meshes, priceKey, MESH_PRICING, unitPriceFor, containsSize, rangesOverlap, resolvePrice } from "./pricing.mjs";
+import { quoteWindow, totalCost, meshes, priceKey, MESH_PRICING, unitPriceFor, containsSize, sameRange, resolvePrice } from "./pricing.mjs";
 import { areaLabel, money, rangeInInches, pricedWindows } from "../frontend/src/measurementDisplay.mjs";
 
 const door = { widthInches: 36, heightInches: 72, boxType: "Without Box", doorType: "Single Door" };
@@ -51,7 +51,6 @@ test("width and height decide the price, not the area", () => {
   const small = { meshType: meshes[0], doorType: "", boxType: "", dimensionUnit: "in", code: "A1", price: 1000,
     minWidth: 16, minHeight: 25, maxWidth: 17, maxHeight: 30 };
   const tall = { ...small, code: "A2", price: 2000, minHeight: 31, maxHeight: 36 };
-  assert.ok(!rangesOverlap(small, tall));
   const cost = (widthInches, heightInches, quantity = 1) =>
     totalCost(pricedWindows([{ meshType: meshes[0], widthInches, heightInches, quantity }], {}, [small, tall]), MESH_PRICING);
   assert.equal(cost(16, 25), 1000);
@@ -60,9 +59,28 @@ test("width and height decide the price, not the area", () => {
   assert.equal(cost(17, 36, 3), 6000);
   assert.equal(cost(20, 20), null); // Same area as the first range, but too wide.
   assert.equal(cost(16, 30.5), null);
-  assert.ok(rangesOverlap(small, { ...tall, minHeight: 30 }));
-  assert.ok(rangesOverlap({ ...small, minWidth: 48, maxWidth: 60, minHeight: 48, maxHeight: 60 },
+  assert.ok(!sameRange(small, tall));
+  assert.ok(sameRange({ ...small, minWidth: 48, maxWidth: 60, minHeight: 48, maxHeight: 60 },
     { ...small, dimensionUnit: "ft", minWidth: 4, minHeight: 4, maxWidth: 5, maxHeight: 5 }));
+});
+
+test("feet categories apply their fixed price, including where ranges overlap", () => {
+  const three = { meshType: meshes[0], doorType: "", boxType: "", dimensionUnit: "in", code: "F3", feetCategory: 3, price: 1000,
+    minWidth: 16, minHeight: 16, maxWidth: 17, maxHeight: 25 };
+  const four = { ...three, code: "F4", feetCategory: 4, price: 2000, minHeight: 31, maxHeight: 36 };
+  const quote = (heightInches, ranges, extra) => {
+    const [w] = pricedWindows([{ meshType: meshes[0], widthInches: 16.5, heightInches, quantity: 2, ...extra }], {}, ranges);
+    return [w.feetCategory, totalCost([w], MESH_PRICING)];
+  };
+  for (const height of [16, 20, 25]) assert.deepEqual(quote(height, [three, four]), [3, 2000]);
+  for (const height of [31, 33.5, 36]) assert.deepEqual(quote(height, [three, four]), [4, 4000]);
+  assert.deepEqual(quote(28, [three, four]), [undefined, null]);
+  const wide = { ...four, minHeight: 20 };
+  assert.deepEqual(quote(22, [wide, three]), [3, 2000]);
+  assert.deepEqual(quote(22, [three, wide]), [3, 2000]);
+  assert.deepEqual(quote(26, [three, wide]), [4, 4000]);
+  const single = [wide, three].map(r => ({ ...r, doorType: "Single Door" }));
+  assert.deepEqual(quote(22, single), [3, 2000]); // Door type left blank by sales staff.
 });
 
 test("a measurement must fit both inclusive dimensions of its product range", () => {
@@ -73,9 +91,8 @@ test("a measurement must fit both inclusive dimensions of its product range", ()
   for (const [widthInches, heightInches] of [[15.99,28], [17.01,25], [17,24.99], [16,30.01], [25,16]]) {
     assert.ok(!containsSize(range, { widthInches: widthInches * 12, heightInches: heightInches * 12 }));
   }
-  assert.ok(rangesOverlap(range, { ...range, minWidth: 17, maxWidth: 19 }));
-  assert.ok(!rangesOverlap(range, { ...range, minWidth: 17.01, maxWidth: 19 }));
-  assert.ok(!rangesOverlap(range, { ...range, meshType: meshes[1] }));
+  assert.ok(!sameRange(range, { ...range, minWidth: 17, maxWidth: 19 }));
+  assert.ok(!sameRange(range, { ...range, meshType: meshes[1] }));
 });
 
 test("retired meshes keep saved quotes but are unavailable for new prices", () => {
@@ -116,8 +133,6 @@ test("optional range fields match blank or selected values and narrower prices t
   assert.equal(cost({ doorType: "Single Door", boxType: "With Box" }), 1000);
   assert.equal(cost({ doorType: "Double Door" }), 1200);
   assert.equal(cost({ doorType: "Double Door", boxType: "With Box" }), 1400);
-  assert.ok(!rangesOverlap(general, double));
-  assert.ok(rangesOverlap(double, { ...general, boxType: "With Box" }));
   const [cleared] = pricedWindows([{ ...draft, doorType: "", boxType: "" }], {}, [boxed]);
   assert.equal(cleared.doorType, "");
   assert.equal(cleared.boxType, "");

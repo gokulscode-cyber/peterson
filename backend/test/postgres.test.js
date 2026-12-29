@@ -107,6 +107,13 @@ test("customer creation, validation, literal address search and ownership", asyn
   assert.equal(short.status, 200);
   assert.equal(short.body.items[0].address, customer.address);
   assert.equal((await request("POST", "/customers/address-suggestions", { input: "5" })).status, 400);
+  const door = await request("POST", "/customers/address-suggestions", { input: "11 beach" });
+  assert.match(door.body.items[0].address, /^11, .*Beach.*Cuddalore/);
+  const pin = await request("POST", "/customers/reverse-address", { location: { latitude: 11.75, longitude: 79.765 } });
+  assert.match(pin.body.address, /Cuddalore, Tamil Nadu 607001, India$/);
+  const unknown = await request("POST", "/customers/address-suggestions", { input: "zzqqxx" });
+  assert.equal(unknown.body.nearby, true);
+  assert.equal(unknown.body.items.length, 5);
   const invalid = await request("POST", "/customers", { name: "X".repeat(101), phone: "1", address: "Somewhere" });
   assert.equal(invalid.status, 400);
   const edited = await request("PUT", `/customers/${customer._id}`, {

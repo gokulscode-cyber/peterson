@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { MapPin, X } from "lucide-react";
 import api from "./api";
-import { searchOnline } from "../../shared/placeLookup.mjs";
 
 export default function AddressField({ value, onChange, near }) {
   const id = useId();
@@ -34,10 +33,7 @@ export default function AddressField({ value, onChange, near }) {
       try {
         const { data } = await api.post("/customers/address-suggestions", { input: query, near: near || position.current },
           { signal: controller.signal, timeout: 8000 });
-        if (controller.signal.aborted) return;
-        if (!data.offline || !data.near) return setResult(data);
-        const found = await searchOnline(query, data.near, data).catch(() => data);
-        if (!controller.signal.aborted) setResult(found);
+        if (!controller.signal.aborted) setResult(data);
       } catch (error) {
         const status = error.response?.status;
         const message = status === 401 ? "Sign in again for suggestions" :
@@ -95,7 +91,7 @@ export default function AddressField({ value, onChange, near }) {
         <span role="status">{query.length < 2 ? "Type 2 characters to search" :
           !result ? "Looking up addresses…" : result.error ? result.error :
           result.source === "google" ? "Suggestions from Google Maps" :
-          result.offline ? "Online search unavailable" : result.nearby && items.length ? "No match. Streets nearby:" : items.length ? "Address suggestions" : "No exact match found"}</span>
+          result.nearby && items.length ? "No match. Streets nearby:" : items.length ? "Address suggestions" : "No exact match found"}</span>
         <button type="button" aria-label="Close suggestions" onClick={close}><X size={16}/></button>
       </div>
       <div id={id} role="listbox" aria-label="Address suggestions">
@@ -106,7 +102,7 @@ export default function AddressField({ value, onChange, near }) {
         </button>)}
       </div>
       {result?.source === "osm" && items.length > 0 &&
-        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors · Photon</a>}
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>}
       <button type="button" onClick={() => { close(); setManual(true); field.current.focus(); }}>Use “{query}” as entered</button>
     </div>}
     {manual && <button className="btn small outline" type="button" onClick={() => {

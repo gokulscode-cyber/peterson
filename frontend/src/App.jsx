@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { quoteWindow, totalCost, meshes, doors, boxes, retiredMesh, MESH_PRICING } from "../../shared/pricing.mjs";
-import { areaLabel, money, pricedWindows } from "./measurementDisplay.mjs";
+import { money, pricedWindows } from "./measurementDisplay.mjs";
 import Pricing, { usePrices } from "./Pricing";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
@@ -420,11 +420,9 @@ function WindowFields({ photo, windows, setWindows, rate = 0, editing = false, v
                   </label>)}
               </div>
               {hasRanges && <div className="sales-range">
-                <output>Area per window<b>{areaLabel(w.widthInches, w.heightInches)}</b></output>
                 <output aria-live="polite">Total price<strong>{totalText}</strong></output>
               </div>}
               <div className="window-result">
-                {w.priceCode && <span className="window-area">Price code <b>{w.priceCode}</b></span>}
                 {w.fixedSqFt && <span className="window-area">Billable area <b>{w.fixedSqFt} ft² × ₹{fmt(w.rangeRate, 2)}</b></span>}
                 {!hasRanges && <span className="window-area" title="Area per window before billing adjustments">Actual ft²
                   <b>{actualSqFt === null ? "—" : actualSqFt < 0.01 ? "<0.01" : fmt(actualSqFt, 2)}</b>
@@ -674,12 +672,13 @@ function CustomerDetails({ access }) {
     <PageTitle icon={Users} title="Customer Details">{back}</PageTitle>
     <section className="panel detail-panel">
       <div className="detail-top">
-        <div><span className="eyebrow">CUSTOMER</span><h2>{customer.name}</h2><p>{customer.phone} · {customer.address}</p></div>
+        <div><span className="eyebrow">CUSTOMER</span><h2>{customer.name}</h2><p>{customer.phone} · {customer.address}{" "}
+          <LocationLink location={customer.location} address={customer.address} className="btn small outline" label="Location"/></p></div>
         <button className="btn outline" onClick={() => window.print()}><ArrowDownToLine size={17}/> Print</button>
       </div>
       {visits.map(visit => <div className="detail-meta" key={visit._id}>
         <span>Visit: {dateOnly(visit.visitDate)}</span>{visit.createdAt && <span>Registered: {dateOnly(visit.createdAt)}</span>}
-        {visits.length > 1 && <span>{visit.address}</span>}<LocationLink location={visit.location}/>{visit.remarks && <span>Remarks: {visit.remarks}</span>}
+        {visits.length > 1 && <><span>{visit.address}</span><LocationLink location={visit.location}/></>}{visit.remarks && <span>Remarks: {visit.remarks}</span>}
       </div>)}
       <div className="customer-summary">
         {access.measurements && <span>Measurements <b>{sheets.length}</b></span>}
@@ -804,8 +803,8 @@ function MeasurementDetail({ access }) {
 function WindowDetails({ sheet }) {
   return <>
       <SavedImage key={sheet._id} sheet={sheet}/>
-      <ScrollableTable><table><thead><tr><th>Window</th><th>Width (in)</th><th>Height (in)</th><th>Width (m)</th><th>Height (m)</th><th>Qty</th><th>Area (m²)</th></tr></thead><tbody>
-        {sheet.windows.map((w,i) => { const areaSqM = toMeters(w.widthInches) * toMeters(w.heightInches) * w.quantity; return <tr key={w._id}><td>{w.label || `Window ${i+1}`}{[w.meshType, w.boxType, w.doorType, w.priceCode && "Code " + w.priceCode, w.fixedSqFt && w.fixedSqFt + " ft² × ₹" + fmt(w.rangeRate, 2), w.unitPrice && "Total price " + money.format(quoteWindow(w, MESH_PRICING).cost)].filter(Boolean).map(value => <div key={value} className="muted">{value}</div>)}</td><td>{w.widthInches}</td><td>{w.heightInches}</td><td>{fmt(toMeters(w.widthInches))}</td><td>{fmt(toMeters(w.heightInches))}</td><td>{w.quantity}</td><td>{fmt(areaSqM)} m²<br/>{fmt(toSquareFeet(areaSqM))} ft²</td></tr>; })}
+      <ScrollableTable><table><thead><tr><th>Window</th><th>Width (in)</th><th>Height (in)</th><th>Width (m)</th><th>Height (m)</th><th>Qty</th></tr></thead><tbody>
+        {sheet.windows.map((w,i) => <tr key={w._id}><td>{w.label || `Window ${i+1}`}{[w.meshType, w.boxType, w.doorType, w.priceCode && "Code " + w.priceCode, w.fixedSqFt && w.fixedSqFt + " ft² × ₹" + fmt(w.rangeRate, 2), w.unitPrice && "Total price " + money.format(quoteWindow(w, MESH_PRICING).cost)].filter(Boolean).map(value => <div key={value} className="muted">{value}</div>)}</td><td>{w.widthInches}</td><td>{w.heightInches}</td><td>{fmt(toMeters(w.widthInches))}</td><td>{fmt(toMeters(w.heightInches))}</td><td>{w.quantity}</td></tr>)}
       </tbody></table></ScrollableTable>
       <div className="detail-total">Total Area: <strong>{fmt(sheet.totalAreaSqM)} m² / {fmt(toSquareFeet(sheet.totalAreaSqM))} ft²</strong><div>Estimated Total: <strong>₹{fmt(sheetAmount(sheet), 2)}</strong></div>{sheet.ratePerSqFt !== 0 && <small>Rate: ₹{sheet.ratePerSqFt ?? PRICE_PER_SQ_FT} per ft²</small>}</div>
       {sheet.notes && <p className="muted">Notes: {sheet.notes}</p>}

@@ -3,11 +3,12 @@ import { MapPin, Pencil } from "lucide-react";
 import api from "./api";
 import AddressField from "./AddressField";
 
-export function LocationLink({ location }) {
-  if (!location) return null;
-  const point = location.latitude + "," + location.longitude;
-  return <a className="location-link" href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(point)}
-    target="_blank" rel="noopener noreferrer"><MapPin size={16}/>Google Maps</a>;
+// Opens the saved GPS pin, or searches the address when one is given and there is no pin.
+export function LocationLink({ location, address, className = "location-link", label = "Google Maps" }) {
+  const query = location ? location.latitude + "," + location.longitude : address;
+  if (!query) return null;
+  return <a className={className} href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(query)}
+    target="_blank" rel="noopener noreferrer"><MapPin size={16}/>{label}</a>;
 }
 
 function pinAddress(pin) {

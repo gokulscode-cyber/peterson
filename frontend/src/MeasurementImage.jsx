@@ -75,8 +75,9 @@ export function SavedImage({ sheet }) {
   const [src, setSrc] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  if (!sheet.hasImage) return null;
+  const [missing, setMissing] = useState(false);
   async function toggle() {
+    if (!sheet.hasImage) return setMissing(value => !value);
     if (src) return setSrc("");
     setBusy(true);
     setFailed(false);
@@ -90,6 +91,7 @@ export function SavedImage({ sheet }) {
     <button type="button" className="btn outline" disabled={busy} aria-expanded={!!src} onClick={toggle}>
       {busy ? "Loading…" : src ? "Hide Image" : "View Image"}
     </button>
+    {missing && !sheet.hasImage && <span role="status">No image saved. Use the edit (pencil) button to add one.</span>}
     {failed && <span role="alert">Could not load the image. Try again.</span>}
     {src && <img src={src} alt="Saved window measurement"/>}
   </div>;

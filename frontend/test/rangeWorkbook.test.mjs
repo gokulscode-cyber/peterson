@@ -4,6 +4,15 @@ import ExcelJS from "exceljs";
 import { createTemplate, readWorkbook } from "../src/rangeWorkbook.mjs";
 import { reviewRows } from "../../shared/rangeImport.mjs";
 
+test("saved ranges export in the layout that can be imported again", async () => {
+  const saved = [
+    { code: "A", meshType: "Main Door Type", doorType: "", boxType: "", dimensionUnit: "in", minWidth: 16, minHeight: 44, maxWidth: 17, maxHeight: 48, price: 4000 },
+    { code: "B", meshType: "Fibre Mesh", doorType: "Single Door", boxType: "With Box", dimensionUnit: "in", minWidth: 16, minHeight: 16, maxWidth: 17, maxHeight: 25, price: 1000.5, feetCategory: 3 }
+  ];
+  const rows = reviewRows(await readWorkbook(await createTemplate(saved)), []);
+  assert.deepEqual(rows.map(r => ({ ...r.rule })), saved.map(({ code, ...rule }) => rule));
+});
+
 test("Excel range template imports only the pricing sheet, retaining row numbers", async () => {
   const book = new ExcelJS.Workbook();
   const bytes = await createTemplate();

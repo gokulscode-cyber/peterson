@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { Pencil, Plus, X } from "lucide-react";
+import { Download, Pencil, Plus, X } from "lucide-react";
 import { meshes, doors, boxes, validLimits, categoryLabel } from "../../shared/pricing.mjs";
 import DeleteButton from "./DeleteButton";
 import ScrollableTable from "./ScrollableTable";
-import BulkRanges from "./BulkRanges";
+import BulkRanges, { downloadWorkbook } from "./BulkRanges";
 import api from "./api";
 import { areaLabel, areaValue, money, rangeInInches } from "./measurementDisplay.mjs";
 
 const initial = { meshType: meshes[0], doorType: "", boxType: "", dimensionUnit: "in",
   minWidth: "", minHeight: "", maxWidth: "", maxHeight: "", feetCategory: "", price: "" };
 const limits = [["minWidth", "Min width"], ["minHeight", "Min height"], ["maxWidth", "Max width"], ["maxHeight", "Max height"]];
+
+const noFilters = { meshType: "all", doorType: "all", boxType: "all" };
+const filterFields = [["meshType", "Mesh type", meshes], ["doorType", "Door type", ["", ...doors]], ["boxType", "Box type", ["", ...boxes]]];
 
 function RangeForm({ original, close, busy, setBusy, supportsAreaRanges, setRanges, setNotice }) {
   const editing = original?.code;
@@ -99,7 +102,22 @@ export default function RangePricing({ ranges, setRanges, hasPrices, supportsAre
   const [editor, setEditor] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [filters, setFilters] = useState(noFilters);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
   const dialog = useRef(null);
+  // Row numbers stay the same while filtering.
+  const shown = (ranges || []).map((saved, index) => ({ saved, rowNumber: index + 1 }))
+    .filter(({ saved }) => filterFields.every(([name]) => filters[name] === "all" || (saved[name] || "") === filters[name]));
+  const filtered = filterFields.some(([name]) => filters[name] !== "all");
+
+  async function download() {
+    setDownloading(true);
+    setDownloadError("");
+    try { await downloadWorkbook(shown.map(({ saved }) => rangeInInches(saved)), "Peterson-Saved-Ranges.xlsx"); }
+    catch (err) { setDownloadError(err.message || "Could not create the Excel file."); }
+    finally { setDownloading(false); }
+  }
   const formProps = { busy, setBusy, supportsAreaRanges, setRanges, setNotice };
 
   useEffect(() => {
@@ -140,15 +158,27 @@ export default function RangePricing({ ranges, setRanges, hasPrices, supportsAre
     </dialog>
     {notice && <p role="status" className="role-notice">{notice}</p>}
     {!!ranges?.length && <>
-      <h3 id="saved-ranges">Saved ranges ({ranges.length})</h3>
-      <ScrollableTable>
+      <h3 id="saved-ranges" aria-live="polite">Saved ranges ({filtered ? shown.length + " of " + ranges.length : ranges.length})</h3>
+      <div className="range-filters">
+        {filterFields.map(([name, label, options]) => <label key={name}>{label}
+          <select value={filters[name]} onChange={e => setFilters({ ...filters, [name]: e.target.value })}>
+            <option value="all">All</option>
+            {options.map(o => <option key={o} value={o}>{o || "Any"}</option>)}
+          </select>
+        </label>)}
+        {filtered && <button type="button" className="btn" onClick={() => setFilters(noFilters)}><X size={16}/> Clear</button>}
+        <button type="button" className="btn outline range-download" disabled={downloading || !shown.length} onClick={download}>
+          <Download size={16}/> {downloading ? "Preparing…" : "Download Excel"}
+        </button>
+      </div>
+      {downloadError && <p className="alert error" role="alert">{downloadError}</p>}
+      {!shown.length ? <p>No saved ranges match these filters.</p> : <ScrollableTable>
         <table className="range-table" aria-labelledby="saved-ranges">
           <thead><tr>
             {["No.", "Mesh type", "Door type", "Box type", "Min size (in)", "Max size (in)", "Actual ft²", "Category", "Total price", "Actions"].map(title =>
               <th key={title} scope="col">{title}</th>)}
           </tr></thead>
-          <tbody>{ranges.map((saved, index) => {
-            const rowNumber = index + 1;
+          <tbody>{shown.map(({ saved, rowNumber }) => {
             const rule = rangeInInches(saved);
             return <tr key={rule.code}>
               <td><strong>{rowNumber}</strong></td>
@@ -175,7 +205,7 @@ export default function RangePricing({ ranges, setRanges, hasPrices, supportsAre
             </tr>;
           })}</tbody>
         </table>
-      </ScrollableTable>
+      </ScrollableTable>}
     </>}
   </section>;
 }

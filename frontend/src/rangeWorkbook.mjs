@@ -1,11 +1,13 @@
 import ExcelJS from "exceljs";
-import { choices, headers, requiredColumns, rowLimit } from "../../shared/rangeImport.mjs";
+import { choices, fields, headers, requiredColumns, rowLimit } from "../../shared/rangeImport.mjs";
 
-export async function createTemplate() {
+// Pass saved ranges (in inches) to export them in the same layout as the template.
+export async function createTemplate(ranges = []) {
   const book = new ExcelJS.Workbook();
   const sheet = book.addWorksheet("Pricing", { views: [{ state: "frozen", ySplit: 1 }] });
   const help = book.addWorksheet("Instructions");
   sheet.addRow(headers);
+  for (const rule of ranges) sheet.addRow(fields.map(name => rule[name] ?? ""));
   help.addRow(headers);
   help.addRow(["Window Door Type", "Single Door", "With Box", 16, 16, 17, 25, 1000, 3]);
   help.addRow(["Fibre Mesh", "", "", 30, 40, 36, 48, 2500, ""]);

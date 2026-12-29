@@ -5,7 +5,8 @@ import { reviewRows, rowLimit } from "../../shared/rangeImport.mjs";
 import { areaLabel, money } from "./measurementDisplay.mjs";
 import api from "./api";
 
-function processWorkbook(buffer) {
+// Reads an uploaded workbook, or builds one from a list of ranges (none for a blank template).
+function processWorkbook(input) {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./rangeWorkbook.worker.js", import.meta.url), { type: "module" });
     const timer = setTimeout(() => finish("Workbook took too long. Try a smaller file."), 30000);
@@ -17,8 +18,18 @@ function processWorkbook(buffer) {
     }
     worker.onerror = () => finish("Excel processing failed. Refresh and try again.");
     worker.onmessage = ({ data }) => finish(data.error, data.result);
-    worker.postMessage(buffer, buffer ? [buffer] : []);
+    worker.postMessage(input, input instanceof ArrayBuffer ? [input] : []);
   });
+}
+
+export async function downloadWorkbook(ranges, filename) {
+  const bytes = await processWorkbook(ranges);
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
 export default function BulkRanges({ ranges, disabled, saved }) {
@@ -47,15 +58,7 @@ export default function BulkRanges({ ranges, disabled, saved }) {
     } finally { setBusy(""); }
   }
   function download() {
-    run("Preparing template…", async () => {
-      const bytes = await processWorkbook(null);
-      const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "Peterson-Pricing.xlsx";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
-    });
+    run("Preparing template…", () => downloadWorkbook([], "Peterson-Pricing.xlsx"));
   }
   function choose(file) {
     if (!file) return;

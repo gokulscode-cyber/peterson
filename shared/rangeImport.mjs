@@ -5,7 +5,7 @@ export const headers = ["Mesh Type", "Door Type", "Box Type", "Min Width (in)", 
   "Max Width (in)", "Max Height (in)", "Total Price (₹)", "Feet Category"];
 export const requiredColumns = 8; // Older templates have no Feet Category column.
 export const choices = [meshes, doors, boxes];
-const fields = ["meshType", "doorType", "boxType", "minWidth", "minHeight", "maxWidth", "maxHeight", "price", "feetCategory"];
+export const fields = ["meshType", "doorType", "boxType", "minWidth", "minHeight", "maxWidth", "maxHeight", "price", "feetCategory"];
 
 // Both the preview and the API consume the original cell values. Never trust a client-supplied price code.
 export function reviewRows(rows, saved) {

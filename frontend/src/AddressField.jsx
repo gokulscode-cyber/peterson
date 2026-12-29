@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { MapPin, X } from "lucide-react";
 import api from "./api";
+import { searchOnline } from "../../shared/placeLookup.mjs";
 
 export default function AddressField({ value, onChange, near }) {
   const id = useId();
@@ -33,7 +34,10 @@ export default function AddressField({ value, onChange, near }) {
       try {
         const { data } = await api.post("/customers/address-suggestions", { input: query, near: near || position.current },
           { signal: controller.signal, timeout: 8000 });
-        if (!controller.signal.aborted) setResult(data);
+        if (controller.signal.aborted) return;
+        if (!data.offline || !data.near) return setResult(data);
+        const found = await searchOnline(query, data.near, data).catch(() => data);
+        if (!controller.signal.aborted) setResult(found);
       } catch (error) {
         const status = error.response?.status;
         const message = status === 401 ? "Sign in again for suggestions" :

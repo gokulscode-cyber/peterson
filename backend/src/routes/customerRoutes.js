@@ -3,13 +3,13 @@ const auth = require("../middleware/auth");
 const Customer = require("../models/Customer");
 const mongoose = require("mongoose");
 const postalAddresses = require("../utils/postalAddresses");
-const { placeSearch, doorSearch, streetSearch, directorySearch, reverseSearch } = require("../utils/placeSearch");
+const { searchOnline, directorySearch, reverseSearch } = require("../utils/placeSearch");
+const placeLookup = import("../../../shared/placeLookup.mjs");
 
 router.use(auth, auth.requireModule("customers"));
 
 // Suggestions favour places near the customer or sales person, otherwise Cuddalore.
 const HOME = { latitude: 11.75, longitude: 79.77 };
-const MAX_SUGGESTIONS = 5;
 
 function searchCentre(point) {
   let near;
@@ -49,7 +49,7 @@ router.post("/address-suggestions", require("express-rate-limit")({
       // A timeout or unavailable provider should not block customer entry.
     }
   }
-  const postal = [...directorySearch(input), ...postalAddresses(input)];
+  const postal = [...await directorySearch(input), ...postalAddresses(input)];
   try {
     const escaped = input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const items = process.env.DATABASE_URL
@@ -59,21 +59,16 @@ router.post("/address-suggestions", require("express-rate-limit")({
       { $group: { _id: "$address" } }, { $sort: { _id: 1 } }, { $limit: 5 },
       { $project: { _id: 0, address: "$_id", title: "$_id" } }
     ]);
-    const unique = list => [...new Map(list.map(item => [item.address, item])).values()].slice(0, MAX_SUGGESTIONS);
+    const { unique, MAX_SUGGESTIONS } = await placeLookup;
     const local = unique([...items, ...postal]);
     if (local.length === MAX_SUGGESTIONS || process.env.PLACE_SEARCH === "off") {
       return res.json({ source: "local", items: local });
     }
-    // One failed lookup should not hide the results of the other.
-    const [doors, places] = await Promise.allSettled([doorSearch(input, near), placeSearch(input, near)]);
-    const online = [...(doors.value || []), ...(places.value || [])];
-    // Nearby streets and shops are more useful than post offices elsewhere in India.
-    const found = unique([...items, ...online, ...postal]);
-    if (found.length) return res.json({ source: online.length ? "osm" : "local", items: found });
     try {
-      return res.json({ source: "osm", nearby: true, items: unique(await streetSearch(near)) });
+      res.json(await searchOnline(input, near, { saved: items, postal }));
     } catch {
-      return res.json({ source: "local", items: [], offline: true });
+      // The page repeats the search itself with these, see AddressField.
+      res.json({ source: "local", items: local, offline: true, near, saved: items, postal });
     }
   } catch (error) {
     if (postal.length) return res.json({ source: "local", items: postal });

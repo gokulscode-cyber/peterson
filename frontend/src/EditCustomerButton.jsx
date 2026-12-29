@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { MapPin, Pencil } from "lucide-react";
 import api from "./api";
 import AddressField from "./AddressField";
+import { reverseSearch } from "../../shared/placeLookup.mjs";
 
 // Opens the saved GPS pin, or searches the address when one is given and there is no pin.
 export function LocationLink({ location, address, className = "location-link", label = "Google Maps" }) {
@@ -42,8 +43,8 @@ export function CustomerFields({ customer, setCustomer, saving, editing = false 
       }
       let text = "";
       try {
-        const { data } = await api.post("/customers/reverse-address", { location });
-        text = data.address;
+        text = await api.post("/customers/reverse-address", { location }, { timeout: 8000 })
+          .then(({ data }) => data.address, () => reverseSearch(location));
       } catch {
         // The GPS pin is still saved; the address can be typed by hand.
       }

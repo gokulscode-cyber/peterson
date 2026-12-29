@@ -387,7 +387,6 @@ function WindowFields({ photo, windows, setWindows, rate = 0, editing = false, v
         {photo.preview}
         <div className="window-list">
           {windows.map((w, i) => {
-            const actualSqFt = w.widthInches > 0 && w.heightInches > 0 ? w.widthInches * w.heightInches / 144 : null;
             const { cost, message } = rate
               ? { cost: toSquareFeet(toMeters(w.widthInches) * toMeters(w.heightInches)) * Number(w.quantity) * rate }
               : quoteWindow(w, version);
@@ -424,9 +423,6 @@ function WindowFields({ photo, windows, setWindows, rate = 0, editing = false, v
               </div>}
               <div className="window-result">
                 {w.fixedSqFt && <span className="window-area">Billable area <b>{w.fixedSqFt} ft² × ₹{fmt(w.rangeRate, 2)}</b></span>}
-                {!hasRanges && <span className="window-area" title="Area per window before billing adjustments">Actual ft²
-                  <b>{actualSqFt === null ? "—" : actualSqFt < 0.01 ? "<0.01" : fmt(actualSqFt, 2)}</b>
-                </span>}
                 {!hasRanges && <span className="window-cost" aria-live="polite">Total price <b className={cost > 0 ? "red-text" : "pending-cost"}>{totalText}</b></span>}
                 {windows.length > 1 && <button type="button" className="icon-button danger-text" onClick={() => setWindows(old => old.filter((_, idx) => idx !== i))} title="Remove window"><Trash2 size={17}/></button>}
               </div>

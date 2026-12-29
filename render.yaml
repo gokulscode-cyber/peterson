@@ -20,7 +20,7 @@ services:
       - key: CLIENT_ORIGIN
         sync: false
       - key: PLACE_SEARCH
-        value: "off"
+        value: "on"
 
 databases:
   - name: peterson-db

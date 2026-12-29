@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { MapPin, X } from "lucide-react";
 import api from "./api";
 
-export default function AddressField({ value, onChange }) {
+export default function AddressField({ value, onChange, near }) {
   const id = useId();
+  const position = useRef(null);
   const field = useRef(null);
   const [searching, setSearching] = useState(false);
   const [manual, setManual] = useState(false);
@@ -13,12 +14,24 @@ export default function AddressField({ value, onChange }) {
   const open = searching && !manual && query.length > 0 && !/-?\d+\.\d{4,},\s*-?\d+\.\d+/.test(query);
   const items = result?.items || [];
 
+  // Rank nearby places first. Never ask for GPS here; use it only if already allowed.
   useEffect(() => {
-    if (!open || query.length < 3) return;
+    let active = true;
+    navigator.permissions?.query({ name: "geolocation" }).then(({ state }) => {
+      if (state !== "granted" || !active) return;
+      navigator.geolocation.getCurrentPosition(({ coords }) => {
+        position.current = { latitude: coords.latitude, longitude: coords.longitude };
+      }, () => {}, { maximumAge: 600000, timeout: 10000 });
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!open || query.length < 2) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const { data } = await api.post("/customers/address-suggestions", { input: query },
+        const { data } = await api.post("/customers/address-suggestions", { input: query, near: near || position.current },
           { signal: controller.signal, timeout: 8000 });
         if (!controller.signal.aborted) setResult(data);
       } catch (error) {
@@ -28,9 +41,9 @@ export default function AddressField({ value, onChange }) {
           "Could not reach address search. Check your connection.";
         if (!controller.signal.aborted) setResult({ error: message });
       }
-    }, 550);
+    }, 400);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [open, query]);
+  }, [open, query, near]);
 
   useEffect(() => {
     if (active >= 0) document.getElementById(id + active)?.scrollIntoView({ block: "nearest" });
@@ -75,23 +88,22 @@ export default function AddressField({ value, onChange }) {
     </label>
     {open && <div className="address-menu" onMouseDown={e => e.preventDefault()}>
       <div className="address-heading">
-        <span role="status">{query.length < 3 ? "Type 3 characters to search" :
+        <span role="status">{query.length < 2 ? "Type 2 characters to search" :
           !result ? "Looking up addresses…" : result.error ? result.error :
           result.source === "google" ? "Suggestions from Google Maps" :
-          result.offline ? "Online search unavailable" : items.length ? "Address suggestions" : "No exact match found"}</span>
+          result.offline ? "Online search unavailable" : result.nearby && items.length ? "No match. Streets nearby:" : items.length ? "Address suggestions" : "No exact match found"}</span>
         <button type="button" aria-label="Close suggestions" onClick={close}><X size={16}/></button>
       </div>
       <div id={id} role="listbox" aria-label="Address suggestions">
         {items.map((item, index) => <button key={index} id={id + index} type="button" role="option"
           tabIndex={-1} aria-selected={active === index} onClick={() => select(item)}>
-          <strong>{item.title}</strong> {item.detail}
+          <MapPin size={18} aria-hidden="true"/>
+          <span title={item.address}><strong>{item.title}</strong> {item.title === item.address ? "" : item.detail}</span>
         </button>)}
       </div>
       {result?.source === "osm" && items.length > 0 &&
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors · Photon</a>}
       <button type="button" onClick={() => { close(); setManual(true); field.current.focus(); }}>Use “{query}” as entered</button>
-      <a href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(query)}
-        target="_blank" rel="noreferrer">Search Google Maps</a>
     </div>}
     {manual && <button className="btn small outline" type="button" onClick={() => {
       setManual(false); setSearching(true); field.current.focus();

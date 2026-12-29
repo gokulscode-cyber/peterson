@@ -3,23 +3,37 @@ const auth = require("../middleware/auth");
 const Customer = require("../models/Customer");
 const mongoose = require("mongoose");
 const postalAddresses = require("../utils/postalAddresses");
-const { placeSearch, directorySearch } = require("../utils/placeSearch");
+const { placeSearch, doorSearch, streetSearch, directorySearch, reverseSearch } = require("../utils/placeSearch");
 
 router.use(auth, auth.requireModule("customers"));
+
+// Suggestions favour places near the customer or sales person, otherwise Cuddalore.
+const HOME = { latitude: 11.75, longitude: 79.77 };
+const MAX_SUGGESTIONS = 5;
+
+function searchCentre(point) {
+  let near;
+  try { near = readLocation(point); } catch { /* An unusable point only loses the bias. */ }
+  // About 1 km precision is enough to rank results without sharing the exact pin.
+  const round = value => Math.round(value * 100) / 100;
+  return near ? { latitude: round(near.latitude), longitude: round(near.longitude) } : HOME;
+}
 
 router.post("/address-suggestions", require("express-rate-limit")({
   windowMs: 60000, max: 60, keyGenerator: req => String(req.salesPerson._id)
 }), async (req, res, next) => {
   const input = typeof req.body?.input === "string" ? req.body.input.trim() : "";
   res.set("Cache-Control", "no-store");
-  if (input.length < 3 || input.length > 500) return res.status(400).json({ message: "Invalid address length." });
+  if (input.length < 2 || input.length > 500) return res.status(400).json({ message: "Invalid address length." });
+  const near = searchCentre(req.body.near);
   const key = process.env.GOOGLE_PLACES_API_KEY;
   if (key) {
     try {
       const response = await fetch("https://places.googleapis.com/v1/places:autocomplete", {
         method: "POST", signal: AbortSignal.timeout(5000),
         headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key },
-        body: JSON.stringify({ input, includedRegionCodes: ["in"] })
+        body: JSON.stringify({ input, includedRegionCodes: ["in"],
+          locationBias: { circle: { center: near, radius: 30000 } } })
       });
       if (response.ok) {
         const { suggestions = [] } = await response.json();
@@ -45,12 +59,19 @@ router.post("/address-suggestions", require("express-rate-limit")({
       { $group: { _id: "$address" } }, { $sort: { _id: 1 } }, { $limit: 5 },
       { $project: { _id: 0, address: "$_id", title: "$_id" } }
     ]);
-    const combined = [...items, ...postal.filter(p => !items.some(s => s.address === p.address))];
-    if (combined.length || key || process.env.PLACE_SEARCH === "off") {
-      return res.json({ source: "local", items: combined });
+    const unique = list => [...new Map(list.map(item => [item.address, item])).values()].slice(0, MAX_SUGGESTIONS);
+    const local = unique([...items, ...postal]);
+    if (local.length === MAX_SUGGESTIONS || process.env.PLACE_SEARCH === "off") {
+      return res.json({ source: "local", items: local });
     }
+    // One failed lookup should not hide the results of the other.
+    const [doors, places] = await Promise.allSettled([doorSearch(input, near), placeSearch(input, near)]);
+    const online = [...(doors.value || []), ...(places.value || [])];
+    // Nearby streets and shops are more useful than post offices elsewhere in India.
+    const found = unique([...items, ...online, ...postal]);
+    if (found.length) return res.json({ source: online.length ? "osm" : "local", items: found });
     try {
-      return res.json({ source: "osm", items: await placeSearch(input) });
+      return res.json({ source: "osm", nearby: true, items: unique(await streetSearch(near)) });
     } catch {
       return res.json({ source: "local", items: [], offline: true });
     }
@@ -69,6 +90,20 @@ function readLocation(point) {
   }
   return { latitude, longitude };
 }
+
+router.post("/reverse-address", require("express-rate-limit")({
+  windowMs: 60000, max: 20, keyGenerator: req => String(req.salesPerson._id)
+}), async (req, res, next) => {
+  let location;
+  try { location = readLocation(req.body?.location); } catch (error) { return next(error); }
+  if (!location) return res.status(400).json({ message: "Invalid customer location." });
+  res.set("Cache-Control", "no-store");
+  try {
+    res.json({ address: await reverseSearch(location) });
+  } catch {
+    res.status(502).json({ message: "Address lookup is unavailable." });
+  }
+});
 
 router.get("/", async (req, res, next) => {
   try {

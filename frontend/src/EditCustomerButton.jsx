@@ -19,6 +19,7 @@ export function CustomerFields({ customer, setCustomer, saving, editing = false 
   const [message, setMessage] = useState("");
   const useSecurePage = !window.isSecureContext && import.meta.env.DEV && window.location.hostname === "192.168.29.27";
   const request = useRef(0);
+  const filled = useRef(""); // Address text this form filled in from GPS.
   useEffect(() => () => { request.current++; }, []);
   function locate() {
     document.activeElement?.blur();
@@ -32,14 +33,28 @@ export function CustomerFields({ customer, setCustomer, saving, editing = false 
     const id = ++request.current;
     setMessage("");
     setCustomer(old => ({ ...old, locating: true }));
-    function finish(location, error = "") {
+    // Only replace an address the user has not typed themselves.
+    async function finish(location, error = "") {
       if (request.current !== id) return;
-      setMessage(error);
-      setCustomer(old => ({
-        ...old, locating: false, location: location || old.location,
-        address: location && (!old.address.trim() || old.address === pinAddress(old.location))
-          ? pinAddress(location) : old.address
-      }));
+      if (!location) {
+        setMessage(error);
+        return setCustomer(old => ({ ...old, locating: false }));
+      }
+      let text = "";
+      try {
+        const { data } = await api.post("/customers/reverse-address", { location });
+        text = data.address;
+      } catch {
+        // The GPS pin is still saved; the address can be typed by hand.
+      }
+      if (request.current !== id) return;
+      const previous = filled.current;
+      filled.current = text;
+      setMessage(text ? "" : "Location saved, but no address was found. Type the address.");
+      setCustomer(old => {
+        const automatic = !old.address.trim() || old.address === previous || old.address === pinAddress(old.location);
+        return { ...old, locating: false, location, address: automatic ? text : old.address };
+      });
     }
     try {
       navigator.geolocation.getCurrentPosition(({ coords }) => {
@@ -56,7 +71,7 @@ export function CustomerFields({ customer, setCustomer, saving, editing = false 
     <div className="customer-modal-fields">
       <label>Customer Name *<input value={customer.name} onChange={e => setCustomer({ ...customer, name: e.target.value })} required maxLength="100" placeholder="Enter customer name"/></label>
       <label>Phone Number *<input value={customer.phone} onChange={e => setCustomer({ ...customer, phone: e.target.value })} required maxLength="20" placeholder="Enter phone number"/></label>
-      <AddressField value={customer.address} onChange={address => setCustomer(old => ({ ...old, address }))}/>
+      <AddressField near={customer.location} value={customer.address} onChange={address => setCustomer(old => ({ ...old, address }))}/>
       <div className="customer-location">
         <button type="button" className="btn small outline" disabled={saving || customer.locating}
           onMouseDown={e => e.preventDefault()} onClick={locate}>
@@ -68,7 +83,7 @@ export function CustomerFields({ customer, setCustomer, saving, editing = false 
             onClick={() => {
               setMessage("");
               setCustomer({ ...customer, location: null,
-                address: customer.address === pinAddress(customer.location) ? "" : customer.address });
+                address: [pinAddress(customer.location), filled.current].includes(customer.address) ? "" : customer.address });
             }}>Remove</button>
         </>}
         {customer.location && <div className="gps-coordinates" aria-live="polite">

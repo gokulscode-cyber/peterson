@@ -103,6 +103,10 @@ test("customer creation, validation, literal address search and ownership", asyn
   const suggestions = await request("POST", "/customers/address-suggestions", { input: "O'Brien" });
   assert.equal(suggestions.status, 200);
   assert.equal(suggestions.body.items[0].address, customer.address);
+  const short = await request("POST", "/customers/address-suggestions", { input: "50", near: { latitude: "bad" } });
+  assert.equal(short.status, 200);
+  assert.equal(short.body.items[0].address, customer.address);
+  assert.equal((await request("POST", "/customers/address-suggestions", { input: "5" })).status, 400);
   const invalid = await request("POST", "/customers", { name: "X".repeat(101), phone: "1", address: "Somewhere" });
   assert.equal(invalid.status, 400);
   const edited = await request("PUT", `/customers/${customer._id}`, {

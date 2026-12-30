@@ -18,6 +18,8 @@ const windowSchema = new mongoose.Schema({
 const measurementSheetSchema = new mongoose.Schema({
   image: { type: String, select: false },
   hasImage: { type: Boolean, default: false },
+  image2: { type: String, select: false },
+  hasImage2: { type: Boolean, default: false },
   deletedAt: { type: Date, default: null },
   salesPerson: { type: mongoose.Schema.Types.ObjectId, ref: "SalesPerson", required: true, index: true },
   customer: { type: mongoose.Schema.Types.ObjectId, ref: "Customer", required: true, index: true },

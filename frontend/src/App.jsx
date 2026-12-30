@@ -356,7 +356,7 @@ function Customers() {
       {filtered.length ? <ScrollableTable><table>
         <thead><tr><th>Customer Name</th><th>Phone</th><th>Address</th><th>Visit Date</th><th>Action</th></tr></thead>
         <tbody>{filtered.map(c => <tr key={c._id}>
-          <td><b>{c.name}</b></td><td>{c.phone}</td><td>{c.address}{c.location && <div><LocationLink location={c.location}/></div>}</td><td>{dateOnly(c.visitDate)}</td>
+          <td><b>{c.name}</b></td><td>{c.phone}</td><td>{c.location ? <LocationLink location={c.location} className="place-link" label={c.address || "Location"}/> : c.address}</td><td>{dateOnly(c.visitDate)}</td>
           <td><div className="sales-actions">
             <Link className="btn small outline" to={`/customers/${c._id}`} aria-label={`View details for ${c.name}`}><Eye size={15}/> View</Link>
             <EditCustomerButton customers={[c]} onSaved={updated => {
@@ -470,7 +470,7 @@ function NewMeasurement({ access }) {
     setBusy(true);
     try {
       const { data: sheetData } = await api.post("/measurements", {
-        customerId: selectedCustomerId, image: photo.image,
+        customerId: selectedCustomerId, ...photo.images,
         tokenAmount: Number(tokenAmount),
         windows: windows.map(w => ({ ...w, widthInches: Number(w.widthInches), heightInches: Number(w.heightInches), quantity: Number(w.quantity) }))
       });
@@ -745,7 +745,7 @@ function MeasurementEditor({ sheet, order, cancel, onSaved }) {
         setBusy(false);
         return setError("Select a priced combination for every window.");
       }
-      const { data } = await api.put("/measurements/" + sheet._id, { windows, notes, image: photo.image });
+      const { data } = await api.put("/measurements/" + sheet._id, { windows, notes, ...photo.images });
       onSaved(data.sheet);
     } catch (e) {
       setError(e.response?.data?.message || "Could not update measurement. Please try again.");

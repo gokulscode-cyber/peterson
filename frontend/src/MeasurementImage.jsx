@@ -31,68 +31,99 @@ async function preparePhoto(file) {
   throw new Error("Choose a smaller image.");
 }
 
+const slots = [["image", "hasImage"], ["image2", "hasImage2"]];
+
+// Up to two photos. An untouched photo stays undefined, and a removed one becomes null.
 export function useMeasurementImage(sheet) {
-  const [image, setImage] = useState(undefined);
+  const [images, setImages] = useState({});
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const picker = useRef(null);
-  function clear() {
-    setImage(null);
+  const target = useRef(null);
+  const attached = slots.map(([name, flag]) => images[name] === undefined ? !!sheet?.[flag] : !!images[name]);
+  const free = attached.indexOf(false);
+  const count = attached.filter(Boolean).length;
+  function remove(name) {
+    setImages(old => ({ ...old, [name]: null }));
     setError("");
+  }
+  function clear() {
+    setImages(Object.fromEntries(slots.map(([name]) => [name, null])));
+    setError("");
+  }
+  function pick(name) {
+    target.current = name;
+    picker.current.click();
   }
   async function choose(event) {
     const file = event.target.files[0];
     if (!file) return;
+    const name = target.current;
     event.target.value = "";
     setPending(true);
     setError("");
-    try { setImage(await preparePhoto(file)); }
+    try {
+      const photo = await preparePhoto(file);
+      setImages(old => ({ ...old, [name]: photo }));
+    }
     catch (err) { setError(err.message); }
     finally { setPending(false); }
   }
-  const attached = image === undefined ? sheet?.hasImage : !!image;
   return {
-    image, pending, clear,
+    images, pending, clear,
     button: <>
       <input hidden ref={picker} type="file" accept="image/jpeg,image/png,image/webp" onChange={choose}/>
-      <button type="button" className="btn outline" disabled={pending} onClick={() => picker.current.click()}>
-        <ImagePlus size={18}/>{pending ? "Preparing…" : attached ? "Replace Image" : "Add Image"}
-      </button>
+      {free >= 0 && <button type="button" className="btn outline" disabled={pending} onClick={() => pick(slots[free][0])}>
+        <ImagePlus size={18}/>{pending ? "Preparing…" : count ? "Add Another Image" : "Add Image"}
+      </button>}
     </>,
     preview: <>
       {error && <p className="alert error" role="alert">{error}</p>}
-      {attached && <div className="measurement-photo">
-        {image ? <img src={image} alt="Measurement preview"/> : <SavedImage sheet={sheet}/>}
-        <button type="button" className="btn outline danger-text" disabled={pending} onClick={clear}>
-          <Trash2 size={16}/> Remove Image
-        </button>
+      {count > 0 && <div className="measurement-photos">
+        {slots.map(([name], index) => attached[index] && <div className="measurement-photo" key={name}>
+          {images[name] ? <img src={images[name]} alt={"Measurement preview " + (index + 1)}/> : <SavedImage sheet={sheet} only={name}/>}
+          <div className="photo-actions">
+            <button type="button" className="btn outline" disabled={pending} aria-label={"Replace image " + (index + 1)} onClick={() => pick(name)}>
+              <ImagePlus size={16}/> Replace
+            </button>
+            <button type="button" className="btn outline danger-text" disabled={pending} aria-label={"Remove image " + (index + 1)} onClick={() => remove(name)}>
+              <Trash2 size={16}/> Remove
+            </button>
+          </div>
+        </div>)}
       </div>}
     </>
   };
 }
 
-export function SavedImage({ sheet }) {
-  const [src, setSrc] = useState("");
+// Shows every saved photo, or just one of them when `only` names it.
+export function SavedImage({ sheet, only }) {
+  const [photos, setPhotos] = useState([]);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [missing, setMissing] = useState(false);
+  const saved = slots.filter(([name, flag]) => sheet[flag] && (!only || only === name));
+  const open = photos.length > 0;
+  const label = saved.length > 1 ? "Images" : "Image";
   async function toggle() {
-    if (!sheet.hasImage) return setMissing(value => !value);
-    if (src) return setSrc("");
+    if (!saved.length) return setMissing(value => !value);
+    if (open) return setPhotos([]);
     setBusy(true);
     setFailed(false);
     try {
       const { data } = await api.get("/measurements/" + sheet._id + "/image");
-      setSrc(data.image);
+      const found = saved.map(([name]) => data[name]).filter(Boolean);
+      setPhotos(found);
+      setFailed(!found.length);
     } catch { setFailed(true); }
     finally { setBusy(false); }
   }
   return <div className="saved-photo">
-    <button type="button" className="btn outline" disabled={busy} aria-expanded={!!src} onClick={toggle}>
-      {busy ? "Loading…" : src ? "Hide Image" : "View Image"}
+    <button type="button" className="btn outline" disabled={busy} aria-expanded={open} onClick={toggle}>
+      {busy ? "Loading…" : (open ? "Hide " : "View ") + label}
     </button>
-    {missing && !sheet.hasImage && <span role="status">No image saved. Use the edit (pencil) button to add one.</span>}
+    {missing && !saved.length && <span role="status">No image saved. Use the edit (pencil) button to add one.</span>}
     {failed && <span role="alert">Could not load the image. Try again.</span>}
-    {src && <img src={src} alt="Saved window measurement"/>}
+    {photos.map((src, index) => <img key={index} src={src} alt={"Saved window measurement " + (index + 1)}/>)}
   </div>;
 }

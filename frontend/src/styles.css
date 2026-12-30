@@ -165,6 +165,9 @@ dialog.customer-editor{margin:auto;border:0;width:min(680px,calc(100vw - 28px));
 .window-actions .btn{min-height:44px;padding:8px 14px;font-size:14px}
 .measurement-photo,.saved-photo{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:10px 0 16px}
 .measurement-photo img,.saved-photo img{display:block;max-width:100%;max-height:48vh;border-radius:10px;object-fit:contain}
+.measurement-photos{display:flex;flex-wrap:wrap;align-items:flex-start;gap:16px;margin:10px 0 16px}
+.measurement-photos .measurement-photo{flex-direction:column;align-items:flex-start;margin:0;max-width:100%}
+.photo-actions{display:flex;flex-wrap:wrap;gap:8px}
 .measurement-photo>img{max-height:160px}
 .measurement-photo .saved-photo{margin:0}
 @media screen and (max-width:1050px){
@@ -209,6 +212,9 @@ dialog.customer-editor{margin:auto;border:0;width:min(680px,calc(100vw - 28px));
   .window-options select option:checked{font-weight:600}
 }
 .customer-location{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:-8px;font-size:13px;color:#526074}
+.place-link{display:inline-flex;align-items:flex-start;gap:5px;color:inherit;text-align:left;overflow-wrap:anywhere}
+.place-link svg{flex:none;margin-top:2px;color:#991d24}
+.place-link:hover{text-decoration:underline}
 .location-link{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;color:#991d24;text-decoration:underline}
 .address-field{position:relative;min-width:0}
 .address-menu{margin-top:4px;background:white;border:1px solid #d2d8e1;border-radius:10px;box-shadow:0 4px 14px #17202b12;overflow:hidden;font-size:13px;color:#526074}

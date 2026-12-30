@@ -297,6 +297,27 @@ test("pricing, ranges and measurement photos", async () => {
   await loaded.save();
   const photo = await request("GET", `/measurements/${made._id}/image`);
   assert.equal(photo.body.image, image);
+
+  // A second photo is saved, kept and removed independently of the first.
+  const jpeg = size => "data:image/jpeg;base64," + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(size, 7), Buffer.from([0xff, 0xd9])]).toString("base64");
+  const [one, two] = [jpeg(590000), jpeg(589997)]; // Close to the size limit of each photo.
+  const windows = [{ widthInches: 36, heightInches: 72, quantity: 1 }];
+  const buyer = await Customer.create({ salesPerson: owner.salesPerson.id, name: "Photo customer", phone: "9000000001", address: "Test street" });
+  await db.getPool().query("TRUNCATE mesh_prices");
+  const posted = await request("POST", "/measurements", { customerId: buyer._id, windows, image: one, image2: two });
+  assert.equal(posted.status, 201, JSON.stringify(posted.body));
+  const path = "/measurements/" + posted.body.sheet._id;
+  assert.equal(posted.body.sheet.image2, undefined);
+  assert.equal(posted.body.sheet.hasImage2, true);
+  assert.deepEqual((await request("GET", path + "/image")).body, { image: one, image2: two });
+  const removed = await request("PUT", path, { windows, image: null });
+  assert.equal(removed.status, 200, JSON.stringify(removed.body));
+  assert.equal(removed.body.sheet.hasImage, false);
+  assert.equal(removed.body.sheet.hasImage2, true);
+  assert.deepEqual((await request("GET", path + "/image")).body, { image: null, image2: two });
+  assert.equal((await request("PUT", path, { windows, image2: "bad" })).status, 400);
+  assert.equal((await request("PUT", path, { windows, image2: null })).status, 200);
+  assert.equal((await request("GET", path + "/image")).status, 404);
 });
 
 test("MongoDB import preserves all records and refuses a nonempty destination", async () => {
@@ -306,7 +327,7 @@ test("MongoDB import preserves all records and refuses a nonempty destination", 
     ["Lead", Lead], ["SalesOrder", SalesOrder]
   ];
   const snapshot = {};
-  const extra = { SalesPerson: "+passwordPlain +passwordHash", MeasurementSheet: "+image" };
+  const extra = { SalesPerson: "+passwordPlain +passwordHash", MeasurementSheet: "+image +image2" };
   const read = (name, Model) => Model.find().select(extra[name] || "").lean();
   for (const [name, Model] of entries) snapshot[name] = await read(name, Model);
   await assert.rejects(importData(name => snapshot[name] || []), /empty PostgreSQL destination/);

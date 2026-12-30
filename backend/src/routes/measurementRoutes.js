@@ -102,22 +102,29 @@ router.get("/:id/image", async (req, res, next) => {
     if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.status(400).json({ message: "Invalid measurement ID." });
     const sheet = await MeasurementSheet.findOne({
       _id: req.params.id, salesPerson: req.salesPerson._id, deletedAt: null
-    }).select("image");
-    if (!sheet?.image) return res.status(404).json({ message: "Measurement image not found." });
-    res.set("Cache-Control", "private, no-store").json({ image: sheet.image });
+    }).select("image image2");
+    if (!sheet?.image && !sheet?.image2) return res.status(404).json({ message: "Measurement image not found." });
+    res.set("Cache-Control", "private, no-store").json({ image: sheet.image, image2: sheet.image2 });
   } catch (error) { next(error); }
 });
 
-function imageFields(image) {
+// Each measurement holds up to two photos. An omitted photo is kept, and null removes it.
+function photoFields(body) {
+  const first = imageFields(body.image, "image", "hasImage");
+  const second = imageFields(body.image2, "image2", "hasImage2");
+  return first && second && { ...first, ...second };
+}
+
+function imageFields(image, name, flag) {
   if (image === undefined) return {};
-  if (image === null) return { image: null, hasImage: false };
+  if (image === null) return { [name]: null, [flag]: false };
   const prefix = "data:image/jpeg;base64,";
   if (typeof image !== "string" || image.length > 800000 || !image.startsWith(prefix)) return null;
   const data = image.slice(prefix.length);
   const bytes = Buffer.from(data, "base64");
   if (bytes.length < 32 || bytes.toString("base64") !== data ||
       bytes.readUIntBE(0, 3) !== 0xffd8ff || bytes.readUInt16BE(bytes.length - 2) !== 0xffd9) return null;
-  return { image, hasImage: true };
+  return { [name]: image, [flag]: true };
 }
 
 router.get("/:id", async (req, res, next) => {
@@ -133,7 +140,7 @@ router.get("/:id", async (req, res, next) => {
 router.post("/", async (req, res, next) => {
   try {
     const { customerId, windows, notes, tokenAmount = 0 } = req.body;
-    const photo = imageFields(req.body.image);
+    const photo = photoFields(req.body);
     if (!photo) return res.status(400).json({ message: "Invalid or oversized measurement image." });
     // Anyone who can measure can collect a token; Leads access only controls who can browse them.
     const { leads } = req.salesPerson.permissions;
@@ -184,7 +191,7 @@ router.put("/:id", async (req, res, next) => {
     const measurement = await priceWindows(req.body.windows, sheet.ratePerSqFt ?? 300, sheet.pricingVersion ?? "legacy", sheet.windows);
     if (!measurement) return res.status(400).json({ message: invalidWindows });
     const notes = req.body.notes ?? sheet.notes;
-    const photo = imageFields(req.body.image);
+    const photo = photoFields(req.body);
     if (!photo) return res.status(400).json({ message: "Invalid or oversized measurement image." });
     if (typeof notes !== "string" || notes.length > 1000) return res.status(400).json({ message: "Notes must be at most 1000 characters." });
     const pending = await Lead.findOne({ salesPerson: req.salesPerson._id, measurementSheet: sheet._id, status: "pending", deletedAt: null });
